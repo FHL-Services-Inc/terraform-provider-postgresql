@@ -84,6 +84,8 @@ Releases up to v1.27.0 were made upstream; see the
 - The acceptance jobs compile the tests in the background while the test
   image builds, and the test image keeps only the `dummy_seclabel` library
   on top of the stock `postgres` image (~0.6 GB instead of ~2 GB) (#245).
+- `go.sum` is tidy and `.goreleaser.yml` uses `archives.formats` instead of
+  the deprecated `archives.format`; `goreleaser check` passes (#235).
 
 ## [1.29.1] - 2026-11-24
 
