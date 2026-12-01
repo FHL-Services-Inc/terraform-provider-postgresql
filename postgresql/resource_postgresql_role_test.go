@@ -704,9 +704,18 @@ func TestAccRolePasswordClauseStandardConformingStrings(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 
-	for _, scs := range []string{"on", "off"} {
-		if _, err := conn.ExecContext(t.Context(), "SET standard_conforming_strings = "+scs); err != nil {
-			t.Fatalf("could not set standard_conforming_strings = %s: %v", scs, err)
+	scsValues := []string{"on", "off"}
+	setScs := true
+	if serverVersionNum(t, config.connStr("postgres")) >= 190000 {
+		// PostgreSQL 19 forces standard_conforming_strings to on.
+		scsValues = []string{"on"}
+		setScs = false
+	}
+	for _, scs := range scsValues {
+		if setScs {
+			if _, err := conn.ExecContext(t.Context(), "SET standard_conforming_strings = "+scs); err != nil {
+				t.Fatalf("could not set standard_conforming_strings = %s: %v", scs, err)
+			}
 		}
 		for _, password := range []string{"simple", `it's`, `pa'ss\word`, `trailing\`, `\\double\\`} {
 			literal := strings.TrimPrefix(rolePasswordClause(password), "PASSWORD ")
