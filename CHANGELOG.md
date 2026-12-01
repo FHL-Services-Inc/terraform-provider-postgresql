@@ -45,6 +45,8 @@ Releases up to v1.27.0 were made upstream; see the
 
 ### Tests and CI
 
+- Acceptance tests now include PostgreSQL 19 in both the pull request and full
+  version matrices.
 - Workflows pin actions by commit SHA and read the Go version from
   `.go-version`; GoReleaser is pinned to v2. Dependabot proposes updates for Go
   modules and actions. The unused `remove-waiting-response` workflow is removed

@@ -32,9 +32,9 @@ and in the scripts in [`tests/`](tests/).
   [`website/docs/`](website/docs/) in the same PR.
 
 CI runs `make test`, `make vet`, golangci-lint and the acceptance suite on
-PostgreSQL 12, 16 and 18, each with the superuser and the non-superuser
+PostgreSQL 12, 16, 18 and 19, each with the superuser and the non-superuser
 profile. PRs that only touch documentation skip the acceptance tests. To test
-every supported PostgreSQL version (12 to 18), ask a maintainer to add the
+every supported PostgreSQL version (12 to 19), ask a maintainer to add the
 `full-matrix` label to the PR.
 
 ## Sign off your commits

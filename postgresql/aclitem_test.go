@@ -23,7 +23,7 @@ func TestParseACLItem(t *testing.T) {
 		{`"my role"=U/"the ""owner"""`, aclEntry{Grantee: "my role", Grantor: `the "owner"`, Privileges: []aclPrivilege{{"USAGE", false}}}},
 		// A quoted name may contain = and / without ending the field.
 		{`"a=b/c"=X/postgres`, aclEntry{Grantee: "a=b/c", Grantor: "postgres", Privileges: []aclPrivilege{{"EXECUTE", false}}}},
-		// Every privilege letter PostgreSQL 12-18 can print.
+		// Every privilege letter PostgreSQL 12-19 can print.
 		{"r=arwdDxtXUCTcsAm/g", aclEntry{
 			Grantee: "r", Grantor: "g",
 			Privileges: []aclPrivilege{
