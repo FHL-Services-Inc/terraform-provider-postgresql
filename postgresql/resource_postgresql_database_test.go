@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/blang/semver"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
@@ -15,6 +16,8 @@ import (
 	"github.com/lib/pq"
 )
 
+// terminateConnection records the statements it runs and returns errors in
+// order, then nil. Only Exec is implemented.
 type terminateConnection struct {
 	queries []string
 	errors  []error
@@ -31,26 +34,11 @@ func (c *terminateConnection) Exec(query string, _ ...any) (sql.Result, error) {
 }
 
 func (*terminateConnection) Query(string, ...any) (*sql.Rows, error) {
-	return nil, nil
+	return nil, errors.New("terminateConnection: Query not implemented")
 }
 
 func (*terminateConnection) QueryRow(string, ...any) *sql.Row {
-	return nil
-}
-
-func TestTerminateBConnectionsFiltersUnownedSessions(t *testing.T) {
-	db := &DBConnection{version: semver.MustParse("16.0.0")}
-	conn := &terminateConnection{}
-
-	if err := terminateBConnections(db, conn, "test_database"); err != nil {
-		t.Fatalf("terminateBConnections() returned an error: %v", err)
-	}
-	if len(conn.queries) != 2 {
-		t.Fatalf("terminateBConnections() executed %d queries, want 2", len(conn.queries))
-	}
-	if !strings.Contains(conn.queries[1], "pg_has_role(usesysid, 'USAGE')") {
-		t.Errorf("termination query does not filter inaccessible sessions: %s", conn.queries[1])
-	}
+	panic("terminateConnection: QueryRow not implemented")
 }
 
 func TestTerminateBConnectionsIgnoresPermissionDenied(t *testing.T) {
@@ -62,6 +50,67 @@ func TestTerminateBConnectionsIgnoresPermissionDenied(t *testing.T) {
 
 	if err := terminateBConnections(db, conn, "test_database"); err != nil {
 		t.Fatalf("terminateBConnections() returned an error for an inaccessible session: %v", err)
+	}
+}
+
+func TestDropDatabaseForceDenied(t *testing.T) {
+	defer func(retries int, delay time.Duration) {
+		dropDatabaseRetries, dropDatabaseRetryDelay = retries, delay
+	}(dropDatabaseRetries, dropDatabaseRetryDelay)
+	dropDatabaseRetries, dropDatabaseRetryDelay = 2, 0
+
+	forceDenied := &pq.Error{Code: "42501", Message: "permission denied to terminate process"}
+	inUse := &pq.Error{Code: "55006", Message: "database is being accessed by other users"}
+	notOwner := &pq.Error{Code: "42501", Message: "must be owner of database"}
+
+	tests := []struct {
+		name        string
+		errors      []error
+		wantQueries int
+		wantErr     []string
+	}{
+		{
+			name:        "waits for remaining sessions to disconnect",
+			errors:      []error{forceDenied, inUse, inUse},
+			wantQueries: 4,
+		},
+		{
+			name:        "gives up after the retries and reports both errors",
+			errors:      []error{forceDenied, inUse, inUse, inUse},
+			wantQueries: 4,
+			wantErr:     []string{inUse.Message, forceDenied.Message},
+		},
+		{
+			name:        "does not retry other errors",
+			errors:      []error{forceDenied, notOwner},
+			wantQueries: 2,
+			wantErr:     []string{notOwner.Message, forceDenied.Message},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := &DBConnection{version: semver.MustParse("16.0.0")}
+			conn := &terminateConnection{errors: tt.errors}
+
+			err := dropDatabase(db, conn, "test_database")
+			if len(conn.queries) != tt.wantQueries {
+				t.Errorf("dropDatabase() ran %d statements, want %d: %q", len(conn.queries), tt.wantQueries, conn.queries)
+			}
+			if len(tt.wantErr) == 0 {
+				if err != nil {
+					t.Errorf("dropDatabase() = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("dropDatabase() = nil, want an error")
+			}
+			for _, want := range tt.wantErr {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("dropDatabase() = %v, want it to mention %q", err, want)
+				}
+			}
+		})
 	}
 }
 

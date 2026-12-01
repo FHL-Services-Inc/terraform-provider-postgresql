@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
@@ -259,7 +260,6 @@ func resourcePostgreSQLDatabaseDelete(db *DBConnection, d *schema.ResourceData) 
 	currentUser := db.client.config.getDatabaseUsername()
 	owner := d.Get(dbOwnerAttr).(string)
 
-	var dropWithForce string
 	// Statements below run on conn: the pool, or the connection holding the
 	// lock when an owner is set.
 	var conn QueryAble = db
@@ -310,27 +310,62 @@ func resourcePostgreSQLDatabaseDelete(db *DBConnection, d *schema.ResourceData) 
 		return err
 	}
 
-	// Drop with force only for psql 13+
-	if db.featureSupported(featureForceDropDatabase) {
-		dropWithForce = "WITH ( FORCE )"
-	}
-
-	sql := fmt.Sprintf("DROP DATABASE %s %s", pq.QuoteIdentifier(dbName), dropWithForce)
-	if _, err := conn.Exec(sql); err != nil {
-		var pqErr *pq.Error
-		if db.featureSupported(featureForceDropDatabase) && errors.As(err, &pqErr) && pqErr.Code == "42501" {
-			sql = fmt.Sprintf("DROP DATABASE %s", pq.QuoteIdentifier(dbName))
-			if _, plainErr := conn.Exec(sql); plainErr != nil {
-				return fmt.Errorf("error dropping database: %w", plainErr)
-			}
-		} else {
-			return fmt.Errorf("error dropping database: %w", err)
-		}
+	if err := dropDatabase(db, conn, dbName); err != nil {
+		return err
 	}
 
 	d.SetId("")
 
 	return nil
+}
+
+const (
+	pqErrInsufficientPrivilege = "42501"
+	pqErrObjectInUse           = "55006"
+)
+
+// A plain DROP DATABASE that fails because sessions are still connected is
+// retried this many times, this far apart, to let sessions the provider may
+// not terminate disconnect.
+var (
+	dropDatabaseRetries    = 5
+	dropDatabaseRetryDelay = time.Second
+)
+
+func isPQErrorCode(err error, code pq.ErrorCode) bool {
+	var pqErr *pq.Error
+	return errors.As(err, &pqErr) && pqErr.Code == code
+}
+
+func dropDatabase(db *DBConnection, conn QueryAble, dbName string) error {
+	var forceErr error
+	if db.featureSupported(featureForceDropDatabase) {
+		_, forceErr = conn.Exec(fmt.Sprintf("DROP DATABASE %s WITH ( FORCE )", pq.QuoteIdentifier(dbName)))
+		if forceErr == nil {
+			return nil
+		}
+		// FORCE fails as a whole if any session may not be terminated, for
+		// example one of another role. Fall back to waiting for them.
+		if !isPQErrorCode(forceErr, pqErrInsufficientPrivilege) {
+			return fmt.Errorf("error dropping database: %w", forceErr)
+		}
+	}
+
+	sql := fmt.Sprintf("DROP DATABASE %s", pq.QuoteIdentifier(dbName))
+	for attempt := 0; ; attempt++ {
+		_, err := conn.Exec(sql)
+		if err == nil {
+			return nil
+		}
+		if isPQErrorCode(err, pqErrObjectInUse) && attempt < dropDatabaseRetries {
+			time.Sleep(dropDatabaseRetryDelay)
+			continue
+		}
+		if forceErr != nil {
+			return fmt.Errorf("error dropping database: %w (DROP DATABASE WITH ( FORCE ) failed first: %v)", err, forceErr)
+		}
+		return fmt.Errorf("error dropping database: %w", err)
+	}
 }
 
 func resourcePostgreSQLDatabaseRead(db *DBConnection, d *schema.ResourceData) error {
@@ -827,8 +862,9 @@ func terminateBConnections(db *DBConnection, conn QueryAble, dbName string) erro
 		pid,
 	)
 	if _, err := conn.Exec(terminateSql); err != nil {
-		var pqErr *pq.Error
-		if errors.As(err, &pqErr) && pqErr.Code == "42501" {
+		// DROP DATABASE WITH ( FORCE ) terminates what this misses, or fails
+		// with a clearer error, so carry on.
+		if isPQErrorCode(err, pqErrInsufficientPrivilege) {
 			return nil
 		}
 		return fmt.Errorf("error terminating database connections: %w", err)
