@@ -24,6 +24,7 @@ and in the scripts in [`tests/`](tests/).
 
 ## Pull requests
 
+- Sign off every commit (see [below](#sign-off-your-commits)).
 - Link the issue the PR fixes or implements.
 - Add an entry under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md), with
   the issue or PR number.
@@ -35,6 +36,40 @@ PostgreSQL 12, 16 and 18, each with the superuser and the non-superuser
 profile. PRs that only touch documentation skip the acceptance tests. To test
 every supported PostgreSQL version (12 to 18), ask a maintainer to add the
 `full-matrix` label to the PR.
+
+## Sign off your commits
+
+This project uses the [Developer Certificate of Origin](DCO) (DCO) instead of
+a contributor license agreement. A `Signed-off-by` line in a commit message
+certifies that you wrote the change, or otherwise have the right to submit it,
+under the project's license ([MPL-2.0](LICENSE)). The certificate is short;
+read it before your first sign-off.
+
+Every commit of a pull request needs a sign-off with the email of its author:
+
+```text
+Signed-off-by: Jane Doe <jane@example.com>
+```
+
+`git commit --signoff` (`-s`) adds it with your `user.name` and `user.email`.
+To sign off commits you have already made, then update the PR:
+
+```sh
+git commit --amend --signoff --no-edit   # the last commit
+git rebase --signoff HEAD~3              # the last three commits
+git push --force-with-lease
+```
+
+The `dco` check fails a pull request with a commit that isn't signed off.
+`scripts/check-dco.sh` runs the same check locally, on `origin/main..HEAD` by
+default (pass another range as the argument, e.g. `upstream/main..HEAD`).
+Merge commits and pull requests opened by Dependabot are exempt.
+
+When you bring in someone else's work, such as a change from
+[cyrilgdn/terraform-provider-postgresql](https://github.com/cyrilgdn/terraform-provider-postgresql)
+or another MPL-2.0 project, keep its author as the commit author or credit them
+in the PR, and sign the commit off yourself: that is case (b) or (c) of the
+certificate. The check accepts the committer's sign-off for such commits.
 
 ## Security issues
 

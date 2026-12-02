@@ -1,0 +1,36 @@
+name: dco
+
+# Every commit of a pull request must be signed off under the Developer
+# Certificate of Origin (see DCO and CONTRIBUTING.md); scripts/check-dco.sh
+# checks it. Merge commits are skipped, and so are pull requests opened by a
+# bot (Dependabot): its commits carry no sign-off. A job skipped this way
+# counts as passed, so `dco` can be marked as a required check.
+
+on:
+  pull_request:
+
+# Cancel superseded runs of the same pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    if: github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # The merge commit GitHub creates for the PR: HEAD^1 is the base
+          # branch, HEAD^2 the head of the PR. In a shallow clone the history
+          # of HEAD^1 is cut, so older base-branch commits under the PR
+          # branch would be listed as commits of the PR.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check sign-offs
+        run: scripts/check-dco.sh HEAD^1..HEAD^2

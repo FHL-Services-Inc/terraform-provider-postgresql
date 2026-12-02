@@ -40,6 +40,10 @@ Releases up to v1.27.0 were made upstream; see the
   `.go-version`; GoReleaser is pinned to v2. Dependabot proposes updates for Go
   modules and actions. The unused `remove-waiting-response` workflow is removed
   (#223).
+- Every commit of a pull request must be signed off under the Developer
+  Certificate of Origin (`DCO`, see `CONTRIBUTING.md`); the new `dco` workflow
+  checks it, with `scripts/check-dco.sh` for a local run. No CLA is required
+  (#240).
 
 ## [1.29.1] - 2026-11-24
 
