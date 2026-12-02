@@ -26,6 +26,15 @@ Releases up to v1.27.0 were made upstream; see the
 
 - Unused scripts (`scripts/changelog-links.sh`, `scripts/gogetcookie.sh`, `postgresql/GNUmakefile`) and linker flags for variables that don't exist (#220).
 
+### Security
+
+- Releases are built with Go 1.26.11 (`.go-version`, and the `toolchain`
+  directive in `go.mod`). Since #223 the release workflow reads the Go version
+  from `.go-version`, which still pinned 1.26.2, so the next release would
+  have been built with an older Go than v1.29.1 (go1.26.11): without the
+  `crypto/x509` fix for CVE-2026-111943 (Go 1.26.10) and the other security
+  fixes since 1.26.2. Reported in #237 (#241).
+
 ### Documentation
 
 - New guide: migrating from `cyrilgdn/postgresql`
