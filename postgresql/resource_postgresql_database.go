@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"log"
 	"strings"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 	"github.com/lib/pq"
+	"github.com/lib/pq/pqerror"
 )
 
 const (
@@ -311,6 +311,14 @@ func resourcePostgreSQLDatabaseDelete(db *DBConnection, d *schema.ResourceData) 
 	}
 
 	if err := dropDatabase(db, conn, dbName); err != nil {
+		// terminateBConnections blocked new connections; don't leave the
+		// database unreachable when it is still there.
+		if db.featureSupported(featureDBAllowConnections) && d.Get(dbAllowConnsAttr).(bool) {
+			restoreSQL := fmt.Sprintf("ALTER DATABASE %s ALLOW_CONNECTIONS true", pq.QuoteIdentifier(dbName))
+			if _, restoreErr := conn.Exec(restoreSQL); restoreErr != nil {
+				return fmt.Errorf("%w (restoring ALLOW_CONNECTIONS also failed: %v)", err, restoreErr)
+			}
+		}
 		return err
 	}
 
@@ -319,24 +327,16 @@ func resourcePostgreSQLDatabaseDelete(db *DBConnection, d *schema.ResourceData) 
 	return nil
 }
 
-const (
-	pqErrInsufficientPrivilege = "42501"
-	pqErrObjectInUse           = "55006"
-)
-
-// A plain DROP DATABASE that fails because sessions are still connected is
-// retried this many times, this far apart, to let sessions the provider may
-// not terminate disconnect.
-var (
-	dropDatabaseRetries    = 5
-	dropDatabaseRetryDelay = time.Second
-)
-
-func isPQErrorCode(err error, code pq.ErrorCode) bool {
+func isPQErrorCode(err error, code pqerror.Code) bool {
 	var pqErr *pq.Error
 	return errors.As(err, &pqErr) && pqErr.Code == code
 }
 
+// dropDatabase drops dbName, with FORCE on PostgreSQL 13+. FORCE fails as a
+// whole if any session on the database may not be terminated by the
+// provider's role (for example one of an unrelated role), so it then falls
+// back to a plain DROP DATABASE, which itself waits up to 5 s on the server
+// for the remaining sessions to disconnect.
 func dropDatabase(db *DBConnection, conn QueryAble, dbName string) error {
 	var forceErr error
 	if db.featureSupported(featureForceDropDatabase) {
@@ -344,28 +344,18 @@ func dropDatabase(db *DBConnection, conn QueryAble, dbName string) error {
 		if forceErr == nil {
 			return nil
 		}
-		// FORCE fails as a whole if any session may not be terminated, for
-		// example one of another role. Fall back to waiting for them.
-		if !isPQErrorCode(forceErr, pqErrInsufficientPrivilege) {
+		if !isPQErrorCode(forceErr, pqerror.InsufficientPrivilege) {
 			return fmt.Errorf("error dropping database: %w", forceErr)
 		}
 	}
 
-	sql := fmt.Sprintf("DROP DATABASE %s", pq.QuoteIdentifier(dbName))
-	for attempt := 0; ; attempt++ {
-		_, err := conn.Exec(sql)
-		if err == nil {
-			return nil
-		}
-		if isPQErrorCode(err, pqErrObjectInUse) && attempt < dropDatabaseRetries {
-			time.Sleep(dropDatabaseRetryDelay)
-			continue
-		}
+	if _, err := conn.Exec(fmt.Sprintf("DROP DATABASE %s", pq.QuoteIdentifier(dbName))); err != nil {
 		if forceErr != nil {
 			return fmt.Errorf("error dropping database: %w (DROP DATABASE WITH ( FORCE ) failed first: %v)", err, forceErr)
 		}
 		return fmt.Errorf("error dropping database: %w", err)
 	}
+	return nil
 }
 
 func resourcePostgreSQLDatabaseRead(db *DBConnection, d *schema.ResourceData) error {
@@ -855,16 +845,30 @@ func terminateBConnections(db *DBConnection, conn QueryAble, dbName string) erro
 	if db.featureSupported(featurePid) {
 		pid = "pid"
 	}
-	terminateSql = fmt.Sprintf(
-		"SELECT pg_terminate_backend(%s) FROM pg_stat_activity WHERE datname = %s AND %s <> pg_backend_pid() AND pg_has_role(usesysid, 'USAGE')",
+	// Only terminate the sessions pg_terminate_backend allows, so that one
+	// session of an unrelated role does not fail the whole statement: a
+	// superuser may terminate any session; otherwise the session's role must
+	// not be a superuser (or missing, as for autovacuum workers) and the
+	// provider's role must have its privileges or those of pg_signal_backend
+	// (RDS's rds_superuser, for example). pg_signal_backend is looked up by
+	// name as it only exists from PostgreSQL 9.6.
+	terminateSql = fmt.Sprintf(`SELECT pg_terminate_backend(a.%[1]s)
+  FROM pg_stat_activity a
+  LEFT JOIN pg_roles r ON r.oid = a.usesysid
+ WHERE a.datname = %[2]s
+   AND a.%[1]s <> pg_backend_pid()
+   AND ((SELECT rolsuper FROM pg_roles WHERE rolname = current_user)
+        OR (NOT COALESCE(r.rolsuper, true)
+            AND (pg_has_role(r.oid, 'USAGE')
+                 OR EXISTS (SELECT 1 FROM pg_roles s WHERE s.rolname = 'pg_signal_backend' AND pg_has_role(s.oid, 'USAGE')))))`,
 		pid,
 		pq.QuoteLiteral(dbName),
-		pid,
 	)
 	if _, err := conn.Exec(terminateSql); err != nil {
-		// DROP DATABASE WITH ( FORCE ) terminates what this misses, or fails
+		// A session can change role between the filter and the terminate.
+		// DROP DATABASE terminates or waits for what this misses, or fails
 		// with a clearer error, so carry on.
-		if isPQErrorCode(err, pqErrInsufficientPrivilege) {
+		if isPQErrorCode(err, pqerror.InsufficientPrivilege) {
 			return nil
 		}
 		return fmt.Errorf("error terminating database connections: %w", err)

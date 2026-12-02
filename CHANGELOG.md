@@ -34,14 +34,17 @@ Releases up to v1.27.0 were made upstream; see the
   have been built with an older Go than v1.29.1 (go1.26.11): without the
   `crypto/x509` fix for CVE-2026-111943 (Go 1.26.10) and the other security
   fixes since 1.26.2. Reported in #237 (#241).
+
 ### Fixed
 
 - **Database**: dropping a database no longer fails at once when another
-  role, which the provider's role may not terminate, has sessions open on
-  it. Only sessions the provider's role may terminate are terminated. If
-  `DROP DATABASE ... WITH ( FORCE )` is denied, a plain `DROP DATABASE` is
-  retried for up to 5 s while those sessions disconnect, and the error
-  reports why `FORCE` failed (#238).
+  role, whose sessions the provider's role may not terminate, is connected
+  to it. Only the sessions PostgreSQL lets the provider's role terminate are
+  terminated (including through `pg_signal_backend`, e.g. `rds_superuser`).
+  If `DROP DATABASE ... WITH ( FORCE )` is denied, a plain `DROP DATABASE`
+  is run, which waits on the server up to 5 s for the remaining sessions to
+  disconnect; the error reports why `FORCE` failed. A failed drop no longer
+  leaves the database with `ALLOW_CONNECTIONS false` (#238).
 
 ### Documentation
 
