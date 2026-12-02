@@ -1,6 +1,7 @@
 package postgresql
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -8,11 +9,106 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/blang/semver"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"github.com/lib/pq"
+	"github.com/lib/pq/pqerror"
 )
+
+// terminateConnection records the statements it runs and returns errors in
+// order, then nil. Only Exec is implemented.
+type terminateConnection struct {
+	queries []string
+	errors  []error
+}
+
+func (c *terminateConnection) Exec(query string, _ ...any) (sql.Result, error) {
+	c.queries = append(c.queries, query)
+	if len(c.errors) == 0 {
+		return nil, nil
+	}
+	err := c.errors[0]
+	c.errors = c.errors[1:]
+	return nil, err
+}
+
+func (*terminateConnection) Query(string, ...any) (*sql.Rows, error) {
+	return nil, errors.New("terminateConnection: Query not implemented")
+}
+
+func (*terminateConnection) QueryRow(string, ...any) *sql.Row {
+	panic("terminateConnection: QueryRow not implemented")
+}
+
+func TestTerminateBConnectionsIgnoresPermissionDenied(t *testing.T) {
+	db := &DBConnection{version: semver.MustParse("16.0.0")}
+	conn := &terminateConnection{errors: []error{
+		nil,
+		&pq.Error{Code: "42501", Message: "permission denied to terminate process"},
+	}}
+
+	if err := terminateBConnections(db, conn, "test_database"); err != nil {
+		t.Fatalf("terminateBConnections() returned an error for an inaccessible session: %v", err)
+	}
+}
+
+func TestDropDatabaseForceDenied(t *testing.T) {
+	forceDenied := &pq.Error{Code: "42501", Message: "permission denied to terminate process"}
+	inUse := &pq.Error{Code: "55006", Message: "database is being accessed by other users"}
+	syntaxErr := &pq.Error{Code: "42601", Message: "syntax error"}
+
+	tests := []struct {
+		name        string
+		errors      []error
+		wantQueries int
+		wantErr     []string
+	}{
+		{
+			name:        "falls back to a plain drop",
+			errors:      []error{forceDenied},
+			wantQueries: 2,
+		},
+		{
+			name:        "reports both errors when the plain drop fails too",
+			errors:      []error{forceDenied, inUse},
+			wantQueries: 2,
+			wantErr:     []string{inUse.Message, forceDenied.Message},
+		},
+		{
+			name:        "does not fall back on other errors",
+			errors:      []error{syntaxErr},
+			wantQueries: 1,
+			wantErr:     []string{syntaxErr.Message},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := &DBConnection{version: semver.MustParse("16.0.0")}
+			conn := &terminateConnection{errors: tt.errors}
+
+			err := dropDatabase(db, conn, "test_database")
+			if len(conn.queries) != tt.wantQueries {
+				t.Errorf("dropDatabase() ran %d statements, want %d: %q", len(conn.queries), tt.wantQueries, conn.queries)
+			}
+			if len(tt.wantErr) == 0 {
+				if err != nil {
+					t.Errorf("dropDatabase() = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("dropDatabase() = nil, want an error")
+			}
+			for _, want := range tt.wantErr {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("dropDatabase() = %v, want it to mention %q", err, want)
+				}
+			}
+		})
+	}
+}
 
 func TestAccPostgresqlDatabase_Basic(t *testing.T) {
 	n := newTestAccDatabaseNames()
@@ -1186,6 +1282,118 @@ func testAccCheckDBConnectionRegistered(dbName string, want bool) resource.TestC
 		}
 		return nil
 	}
+}
+
+// TestAccPostgresqlDatabase_DropWithForeignSession drops, as a non-superuser
+// owner, a database that a session of an unrelated role is connected to.
+// Without pg_signal_backend the provider may not terminate that session: the
+// drop must fail with PostgreSQL's error once the server gives up waiting, and
+// leave the database accepting connections. With pg_signal_backend (as
+// rds_superuser has on RDS) the session must be terminated and the drop must
+// succeed, on PostgreSQL 12 (no FORCE) as on 13+.
+func TestAccPostgresqlDatabase_DropWithForeignSession(t *testing.T) {
+	skipIfNotAcc(t)
+	skipIfNotSuperuser(t)
+	testAccPreCheck(t)
+
+	admin := getTestConfig(t)
+	dropper := testUniqueName("tf_tests_drop_fs_dropper")
+	other := testUniqueName("tf_tests_drop_fs_other")
+	for _, role := range []string{dropper, other} {
+		dbExecute(t, admin.connStr("postgres"), fmt.Sprintf(
+			"CREATE ROLE %s LOGIN CREATEDB PASSWORD %s", pq.QuoteIdentifier(role), pq.QuoteLiteral(testRolePassword),
+		))
+		t.Cleanup(func() {
+			dbExecute(t, admin.connStr("postgres"), fmt.Sprintf("DROP ROLE IF EXISTS %s", pq.QuoteIdentifier(role)))
+		})
+	}
+
+	config := testAccProvider.Meta().(*Client).config
+	config.Username = dropper
+	config.Password = testRolePassword
+	config.Superuser = false
+	db, err := config.NewClient("postgres").Connect()
+	if err != nil {
+		t.Fatalf("could not connect as %s: %v", dropper, err)
+	}
+	t.Cleanup(func() {
+		dbRegistryLock.Lock()
+		delete(dbRegistry, config.connStr("postgres"))
+		dbRegistryLock.Unlock()
+		_ = db.Close()
+	})
+
+	adminDB, err := sql.Open("postgres", admin.connStr("postgres"))
+	if err != nil {
+		t.Fatalf("could not create connection pool: %v", err)
+	}
+	defer closeDB(t, adminDB)
+
+	// createHeld creates a database owned by dropper and returns a session of
+	// other connected to it.
+	createHeld := func(t *testing.T) (string, *sql.Conn) {
+		t.Helper()
+		dbName := testUniqueName("tf_tests_drop_fs_db")
+		dbExecute(t, admin.connStr("postgres"), fmt.Sprintf(
+			"CREATE DATABASE %s OWNER %s", pq.QuoteIdentifier(dbName), pq.QuoteIdentifier(dropper),
+		))
+		t.Cleanup(func() { dropTestDatabase(t, admin, dbName) })
+
+		otherDB := connectAsTestRole(t, other, dbName)
+		t.Cleanup(func() { closeDB(t, otherDB) })
+		session, err := otherDB.Conn(context.Background())
+		if err != nil {
+			t.Fatalf("could not connect to %s as %s: %v", dbName, other, err)
+		}
+		t.Cleanup(func() { _ = session.Close() })
+		if err := session.PingContext(context.Background()); err != nil {
+			t.Fatalf("could not connect to %s as %s: %v", dbName, other, err)
+		}
+		return dbName, session
+	}
+
+	deleteDB := func(t *testing.T, dbName string) error {
+		t.Helper()
+		d := schema.TestResourceDataRaw(t, resourcePostgreSQLDatabase().Schema, map[string]any{dbNameAttr: dbName})
+		d.SetId(dbName)
+		return resourcePostgreSQLDatabaseDelete(db, d)
+	}
+
+	t.Run("without pg_signal_backend", func(t *testing.T) {
+		dbName, session := createHeld(t)
+
+		err := deleteDB(t, dbName)
+		if !isPQErrorCode(err, pqerror.ObjectInUse) {
+			t.Fatalf("resourcePostgreSQLDatabaseDelete() = %v, want an object_in_use error", err)
+		}
+		if _, err := session.ExecContext(context.Background(), "SELECT 1"); err != nil {
+			t.Errorf("the session of %s was terminated: %v", other, err)
+		}
+		var allowConn bool
+		if err := adminDB.QueryRow("SELECT datallowconn FROM pg_database WHERE datname = $1", dbName).Scan(&allowConn); err != nil {
+			t.Fatalf("could not read datallowconn of %s: %v", dbName, err)
+		}
+		if !allowConn {
+			t.Error("connections to the database are still blocked after the failed drop")
+		}
+
+		_ = session.Close()
+		if err := deleteDB(t, dbName); err != nil {
+			t.Fatalf("resourcePostgreSQLDatabaseDelete() once the session is gone = %v", err)
+		}
+	})
+
+	t.Run("with pg_signal_backend", func(t *testing.T) {
+		dbExecute(t, admin.connStr("postgres"), fmt.Sprintf("GRANT pg_signal_backend TO %s", pq.QuoteIdentifier(dropper)))
+		dbName, session := createHeld(t)
+
+		if err := deleteDB(t, dbName); err != nil {
+			t.Fatalf("resourcePostgreSQLDatabaseDelete() = %v", err)
+		}
+		if _, err := session.ExecContext(context.Background(), "SELECT 1"); err == nil {
+			t.Errorf("the session of %s survived the drop", other)
+		}
+	})
 }
 
 // A database whose name contains a single quote and a backslash must be
