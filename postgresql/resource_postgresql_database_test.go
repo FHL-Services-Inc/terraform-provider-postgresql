@@ -1340,6 +1340,7 @@ func TestAccPostgresqlDatabase_DropWithForeignSession(t *testing.T) {
 		t.Cleanup(func() { dropTestDatabase(t, admin, dbName) })
 
 		otherDB := connectAsTestRole(t, other, dbName)
+		otherDB.SetMaxIdleConns(0)
 		t.Cleanup(func() { closeDB(t, otherDB) })
 		session, err := otherDB.Conn(context.Background())
 		if err != nil {
