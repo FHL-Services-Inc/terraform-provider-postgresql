@@ -14,6 +14,7 @@ import (
 )
 
 func TestAccPostgresqlSecurityLabel_Basic(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("security_label_test_role")
 
 	resource.Test(t, resource.TestCase{
@@ -22,8 +23,8 @@ func TestAccPostgresqlSecurityLabel_Basic(t *testing.T) {
 			testCheckCompatibleVersion(t, featureSecurityLabel)
 			testCheckCanSetSecurityLabel(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSecurityLabelDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSecurityLabelDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlSecurityLabelConfig(roleName),
@@ -52,6 +53,7 @@ func TestAccPostgresqlSecurityLabel_Basic(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Update(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("security_label_test_role")
 	// The hyphen checks that the role name is quoted.
 	roleName2 := testUniqueName("security_label_test-role2")
@@ -62,8 +64,8 @@ func TestAccPostgresqlSecurityLabel_Update(t *testing.T) {
 			testCheckCompatibleVersion(t, featureSecurityLabel)
 			testCheckCanSetSecurityLabel(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSecurityLabelDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSecurityLabelDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlSecurityLabelConfig(roleName),
@@ -114,6 +116,7 @@ func TestAccPostgresqlSecurityLabel_Update(t *testing.T) {
 // the object type in upper case, and fails on an ID that matches no label
 // (issue #189).
 func TestAccPostgresqlSecurityLabel_Import(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("security_label_test_role")
 	labelID := func(edit func(string) string) resource.ImportStateIdFunc {
 		return func(s *terraform.State) (string, error) {
@@ -131,8 +134,8 @@ func TestAccPostgresqlSecurityLabel_Import(t *testing.T) {
 			testCheckCompatibleVersion(t, featureSecurityLabel)
 			testCheckCanSetSecurityLabel(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSecurityLabelDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSecurityLabelDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlSecurityLabelConfig(roleName),
@@ -165,6 +168,7 @@ func TestAccPostgresqlSecurityLabel_Import(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_NoProvider(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -192,7 +196,7 @@ resource "postgresql_security_label" "test" {
 				"SECURITY LABEL ON ROLE tf_probe_label_noprovider IS 'classified'",
 			)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -279,7 +283,7 @@ resource "postgresql_security_label" "test" {
 				dbExecute(t, setupDSN, replacer.Replace(statement))
 			}
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: resourceConfig("classified"),
@@ -547,6 +551,7 @@ func testCheckSecurityLabelInPlaceTablespace(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Table(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "table",
 		objectName:  "test_schema.sl_table",
@@ -558,6 +563,7 @@ func TestAccPostgresqlSecurityLabel_Table(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Column(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "column",
 		objectName:  "test_schema.sl-Table.Col-x",
@@ -569,6 +575,7 @@ func TestAccPostgresqlSecurityLabel_Column(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_View(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "view",
 		objectName:  "test_schema.sl_view",
@@ -580,6 +587,7 @@ func TestAccPostgresqlSecurityLabel_View(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_MaterializedView(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "materialized view",
 		objectName:  "test_schema.sl_matview",
@@ -591,6 +599,7 @@ func TestAccPostgresqlSecurityLabel_MaterializedView(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Sequence(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "sequence",
 		objectName:  "test_schema.sl_seq",
@@ -602,6 +611,7 @@ func TestAccPostgresqlSecurityLabel_Sequence(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_ForeignTable(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "foreign table",
 		objectName:  "test_schema.sl_foreign",
@@ -618,6 +628,7 @@ func TestAccPostgresqlSecurityLabel_ForeignTable(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Function(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "function",
 		objectName:  "test_schema.sl_func(int, text)",
@@ -630,6 +641,7 @@ func TestAccPostgresqlSecurityLabel_Function(t *testing.T) {
 
 // A function without arguments, whose name needs quotes, is named without parentheses
 func TestAccPostgresqlSecurityLabel_FunctionWithoutArguments(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "function",
 		objectName:  "test_schema.sl-func",
@@ -641,6 +653,7 @@ func TestAccPostgresqlSecurityLabel_FunctionWithoutArguments(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Routine(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "routine",
 		objectName:  "test_schema.sl_func(int, text)",
@@ -652,6 +665,7 @@ func TestAccPostgresqlSecurityLabel_Routine(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Procedure(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "procedure",
 		objectName:  "test_schema.sl_proc()",
@@ -663,6 +677,7 @@ func TestAccPostgresqlSecurityLabel_Procedure(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Aggregate(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "aggregate",
 		objectName:  "test_schema.sl_agg(int)",
@@ -676,6 +691,7 @@ func TestAccPostgresqlSecurityLabel_Aggregate(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Type(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "type",
 		objectName:  "test_schema.sl_type",
@@ -687,6 +703,7 @@ func TestAccPostgresqlSecurityLabel_Type(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Domain(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "domain",
 		objectName:  "test_schema.sl_domain",
@@ -698,6 +715,7 @@ func TestAccPostgresqlSecurityLabel_Domain(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Schema(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "schema",
 		objectName:  "sl-schema-{suffix}",
@@ -710,6 +728,7 @@ func TestAccPostgresqlSecurityLabel_Schema(t *testing.T) {
 
 // The label of a database is shared by all the databases: the test labels its own database
 func TestAccPostgresqlSecurityLabel_Database(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "database",
 		objectName:  "{db}",
@@ -720,6 +739,7 @@ func TestAccPostgresqlSecurityLabel_Database(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_RoleWithQuotedName(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "role",
 		objectName:  "sl-role-{suffix}",
@@ -732,6 +752,7 @@ func TestAccPostgresqlSecurityLabel_RoleWithQuotedName(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Tablespace(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "tablespace",
 		objectName:  "sl-ts-{suffix}",
@@ -747,6 +768,7 @@ func TestAccPostgresqlSecurityLabel_Tablespace(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_EventTrigger(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "event trigger",
 		objectName:  "sl_evt",
@@ -762,6 +784,7 @@ func TestAccPostgresqlSecurityLabel_EventTrigger(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Language(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "language",
 		objectName:  "sl_lang",
@@ -774,6 +797,7 @@ func TestAccPostgresqlSecurityLabel_Language(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_ProceduralLanguage(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "procedural language",
 		objectName:  "sl_lang",
@@ -786,6 +810,7 @@ func TestAccPostgresqlSecurityLabel_ProceduralLanguage(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_Publication(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "publication",
 		objectName:  "sl-pub-{suffix}",
@@ -798,6 +823,7 @@ func TestAccPostgresqlSecurityLabel_Publication(t *testing.T) {
 
 // A subscription is created without connecting to a publisher
 func TestAccPostgresqlSecurityLabel_Subscription(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "subscription",
 		objectName:  "sl-sub-{suffix}",
@@ -819,6 +845,7 @@ func TestAccPostgresqlSecurityLabel_Subscription(t *testing.T) {
 
 // A large object is named by its OID
 func TestAccPostgresqlSecurityLabel_LargeObject(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "large object",
 		objectName:  "424242",
@@ -831,6 +858,7 @@ func TestAccPostgresqlSecurityLabel_LargeObject(t *testing.T) {
 
 // The argument types can have a modifier or be schema-qualified.
 func TestAccPostgresqlSecurityLabel_FunctionTypeModifiers(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "function",
 		objectName:  "test_schema.sl_mod(varchar(10), numeric(10,2), test_schema.sl_t)",
@@ -846,6 +874,7 @@ func TestAccPostgresqlSecurityLabel_FunctionTypeModifiers(t *testing.T) {
 
 // The name of a routine can contain a parenthesis (the name is quoted by the provider).
 func TestAccPostgresqlSecurityLabel_FunctionParenthesisInName(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "function",
 		objectName:  "test_schema.sl(odd(varchar(10))",
@@ -858,6 +887,7 @@ func TestAccPostgresqlSecurityLabel_FunctionParenthesisInName(t *testing.T) {
 
 // ... also when it has no arguments, and when the name of a table or a role contains one
 func TestAccPostgresqlSecurityLabel_FunctionParenthesisInNameNoArguments(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "function",
 		objectName:  "test_schema.sl(odd",
@@ -869,6 +899,7 @@ func TestAccPostgresqlSecurityLabel_FunctionParenthesisInNameNoArguments(t *test
 }
 
 func TestAccPostgresqlSecurityLabel_ParenthesisInNames(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "table",
 		objectName:  "test_schema.sl(t)",
@@ -880,6 +911,7 @@ func TestAccPostgresqlSecurityLabel_ParenthesisInNames(t *testing.T) {
 }
 
 func TestAccPostgresqlSecurityLabel_RoleWithParenthesisAndDot(t *testing.T) {
+	t.Parallel()
 	testAccPostgresqlSecurityLabelObject(t, securityLabelObjectCase{
 		objectType:  "role",
 		objectName:  "sl.role(x)-{suffix}",
@@ -946,6 +978,7 @@ func TestSecurityLabelID(t *testing.T) {
 
 // A database whose name contains a dot is imported (its ID has the name between quotes).
 func TestAccPostgresqlSecurityLabel_ImportDatabaseWithDot(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, false, false)
@@ -978,7 +1011,7 @@ resource "postgresql_security_label" "test" {
 			created = true
 			dbExecute(t, cfg.connStr(dbName), "CREATE TABLE sl_table (id int)")
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: config,

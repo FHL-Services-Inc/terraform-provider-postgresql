@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
@@ -109,10 +108,11 @@ WHERE pg_namespace.nspname = $1 AND pg_proc.prokind = ANY($2)`
 // grant only works if the provider temporarily becomes a member of the
 // sequence owner, so the owner must be looked up among sequences, not tables.
 func TestAccPostgresqlGrantSequenceOwnerWithoutTables(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	// The owner role is created first so it is dropped after the database.
-	seqOwner := fmt.Sprintf("%s_seq_owner_%d", roleNamePrefix, time.Now().UnixNano())
+	seqOwner := fmt.Sprintf("%s_seq_owner_%s", roleNamePrefix, testUniqueSuffix())
 	defer createTestRole(t, seqOwner)()
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -141,7 +141,7 @@ resource "postgresql_grant" "test" {
 				testAccPreCheck(t)
 				testCheckCompatibleVersion(t, featurePrivileges)
 			},
-			Providers: testAccProviders,
+			ProviderFactories: testAccProviderFactories,
 			Steps: []resource.TestStep{
 				{
 					Config: tfConfig,

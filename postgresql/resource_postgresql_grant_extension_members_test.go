@@ -116,6 +116,7 @@ resource "postgresql_grant" "listed" {
 // provider could grant on them, but they are not the schema's own objects
 // either way. A second plan must be empty: no drift is reported for them.
 func TestAccPostgresqlGrant_ExtensionMembers(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	f, teardown := setupExtensionMembersFixture(t)
@@ -127,7 +128,7 @@ func TestAccPostgresqlGrant_ExtensionMembers(t *testing.T) {
 			testCheckCompatibleVersion(t, featurePrivileges)
 			testCheckCompatibleVersion(t, featureExtension)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: f.tfConfig(),
@@ -161,6 +162,7 @@ func TestAccPostgresqlGrant_ExtensionMembers(t *testing.T) {
 // non-superuser provider without the privilege WITH GRANT OPTION cannot grant
 // on it and the apply fails, as for any superuser-owned object (#114).
 func TestAccPostgresqlGrant_ExtensionMemberListed(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 	skipIfSuperuserProvider(t)
 
@@ -173,7 +175,7 @@ func TestAccPostgresqlGrant_ExtensionMemberListed(t *testing.T) {
 			testCheckCompatibleVersion(t, featurePrivileges)
 			testCheckCompatibleVersion(t, featureExtension)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: f.tfConfigListed(),
@@ -189,6 +191,7 @@ func TestAccPostgresqlGrant_ExtensionMemberListed(t *testing.T) {
 // TestAccPostgresqlGrant_ExtensionMemberListedSuperuser: a superuser provider
 // grants on a listed extension member and reads it back.
 func TestAccPostgresqlGrant_ExtensionMemberListedSuperuser(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 	skipIfNotSuperuser(t)
 
@@ -201,7 +204,7 @@ func TestAccPostgresqlGrant_ExtensionMemberListedSuperuser(t *testing.T) {
 			testCheckCompatibleVersion(t, featurePrivileges)
 			testCheckCompatibleVersion(t, featureExtension)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: f.tfConfigListed(),

@@ -68,6 +68,7 @@ data %q %q {
 }
 
 func TestAccPostgresqlDataSourceTables_SpecialCharPatterns(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -79,8 +80,8 @@ func TestAccPostgresqlDataSourceTables_SpecialCharPatterns(t *testing.T) {
 	extra := fmt.Sprintf("schemas = %s\n\ttable_types = [\"BASE TABLE\"]", hclStringList(specialCharSchema))
 	ds := "data.postgresql_tables."
 	resource.Test(t, resource.TestCase{
-		PreCheck:  func() { testAccPreCheck(t) },
-		Providers: testAccProviders,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: specialCharPatternBlocks("postgresql_tables", dbName, "tab", extra),
@@ -106,6 +107,7 @@ func TestAccPostgresqlDataSourceTables_SpecialCharPatterns(t *testing.T) {
 }
 
 func TestAccPostgresqlDataSourceSequences_SpecialCharPatterns(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -117,8 +119,8 @@ func TestAccPostgresqlDataSourceSequences_SpecialCharPatterns(t *testing.T) {
 	extra := fmt.Sprintf("schemas = %s", hclStringList(specialCharSchema))
 	ds := "data.postgresql_sequences."
 	resource.Test(t, resource.TestCase{
-		PreCheck:  func() { testAccPreCheck(t) },
-		Providers: testAccProviders,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: specialCharPatternBlocks("postgresql_sequences", dbName, "seq", extra),
@@ -144,6 +146,7 @@ func TestAccPostgresqlDataSourceSequences_SpecialCharPatterns(t *testing.T) {
 }
 
 func TestAccPostgresqlDataSourceSchemas_SpecialCharPatterns(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -166,8 +169,8 @@ func TestAccPostgresqlDataSourceSchemas_SpecialCharPatterns(t *testing.T) {
 
 	ds := "data.postgresql_schemas."
 	resource.Test(t, resource.TestCase{
-		PreCheck:  func() { testAccPreCheck(t) },
-		Providers: testAccProviders,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: config,

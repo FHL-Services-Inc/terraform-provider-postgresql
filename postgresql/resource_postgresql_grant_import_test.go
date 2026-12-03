@@ -359,6 +359,7 @@ func importSteps(resourceNames ...string) []resource.TestStep {
 }
 
 func TestAccPostgresqlGrant_Import(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -441,12 +442,13 @@ resource "postgresql_grant" "public_schema" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
-		Steps:     steps,
+		ProviderFactories: testAccProviderFactories,
+		Steps:             steps,
 	})
 }
 
 func TestAccPostgresqlDefaultPrivileges_Import(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -496,12 +498,13 @@ resource "postgresql_default_privileges" "public_functions" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
-		Steps:     steps,
+		ProviderFactories: testAccProviderFactories,
+		Steps:             steps,
 	})
 }
 
 func TestAccPostgresqlGrantRole_Import(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, false, true)
@@ -548,7 +551,7 @@ resource "postgresql_grant_role" "plain" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
-		Steps:     steps,
+		ProviderFactories: testAccProviderFactories,
+		Steps:             steps,
 	})
 }

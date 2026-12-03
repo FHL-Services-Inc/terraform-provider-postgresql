@@ -6,21 +6,50 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
-var testAccProviders map[string]*schema.Provider
-var testAccProvider *schema.Provider
+// testAccProviderFactories gives every acceptance test a provider of its own.
+// The tests run in parallel (t.Parallel), and a provider instance shared
+// between them would be configured by several tests at once.
+var testAccProviderFactories = map[string]func() (*schema.Provider, error){
+	"postgresql": func() (*schema.Provider, error) { return Provider(), nil },
+}
 
-func init() {
-	testAccProvider = Provider()
-	testAccProviders = map[string]*schema.Provider{
-		"postgresql": testAccProvider,
+// testAccProviderFactoriesFor serves p, a provider of the test's own, so that
+// its Check functions can look at the client it was configured with.
+func testAccProviderFactoriesFor(p *schema.Provider) map[string]func() (*schema.Provider, error) {
+	return map[string]func() (*schema.Provider, error){
+		"postgresql": func() (*schema.Provider, error) { return p, nil },
 	}
 }
+
+// testAccEnvClient returns a client configured from the environment as it is
+// now (a test may have changed it with t.Setenv). A pool it opens first is
+// registered in dbRegistry with this client's settings, and the provider
+// under test reuses it for the same DSN.
+func testAccEnvClient(t *testing.T) *Client {
+	t.Helper()
+	p := Provider()
+	if diags := p.Configure(context.Background(), terraform.NewResourceConfigRaw(nil)); diags != nil {
+		t.Fatal(diags)
+	}
+	return p.Meta().(*Client)
+}
+
+// testAccProvider is configured once from the environment by testAccPreCheck.
+// The test helpers (PreCheck, Check and CheckDestroy functions) use its client
+// to inspect the server; the resources under test never use it.
+var (
+	testAccProvider          = Provider()
+	testAccProviderConfigure sync.Once
+	testAccProviderDiags     diag.Diagnostics
+)
 
 func TestProvider(t *testing.T) {
 	if err := Provider().InternalValidate(); err != nil {
@@ -41,9 +70,11 @@ func testAccPreCheck(t *testing.T) {
 		t.Fatal("PGUSER must be set for acceptance tests")
 	}
 
-	err := testAccProvider.Configure(context.Background(), terraform.NewResourceConfigRaw(nil))
-	if err != nil {
-		t.Fatal(err)
+	testAccProviderConfigure.Do(func() {
+		testAccProviderDiags = testAccProvider.Configure(context.Background(), terraform.NewResourceConfigRaw(nil))
+	})
+	if testAccProviderDiags != nil {
+		t.Fatal(testAccProviderDiags)
 	}
 
 	testAccCheckNoDefaultACLs(t)

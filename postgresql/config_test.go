@@ -148,6 +148,7 @@ func newFlakyClient(driverName string, drv *flakyPingDriver, maxConnRetries, tim
 }
 
 func TestConnectWithRetrySucceedsAfterTransientFailures(t *testing.T) {
+	t.Parallel()
 	drv := &flakyPingDriver{failuresBeforeSuccess: 2}
 	c := newFlakyClient("flaky-retry-success", drv, 5, 5)
 
@@ -163,6 +164,7 @@ func TestConnectWithRetrySucceedsAfterTransientFailures(t *testing.T) {
 }
 
 func TestConnectWithRetryGivesUpAfterMaxConnRetries(t *testing.T) {
+	t.Parallel()
 	drv := &flakyPingDriver{failuresBeforeSuccess: 100}
 	c := newFlakyClient("flaky-retry-exhausted", drv, 3, 30)
 
@@ -182,6 +184,7 @@ func TestConnectWithRetryGivesUpAfterMaxConnRetries(t *testing.T) {
 // with "timeout while waiting for state to become 'success'" once the retry
 // timeout plus the helper's 30 s grace period had passed.
 func TestConnectWithRetryDoesNotCutSlowAttempt(t *testing.T) {
+	t.Parallel()
 	drv := &flakyPingDriver{pingDelay: 1500 * time.Millisecond}
 	c := newFlakyClient("flaky-retry-slow-attempt", drv, 0, 1)
 
@@ -199,6 +202,7 @@ func TestConnectWithRetryDoesNotCutSlowAttempt(t *testing.T) {
 // No retry starts once connection_retry_timeout_seconds have passed since the
 // first attempt, even when max_conn_retries allows more.
 func TestConnectWithRetryStopsRetryingAtRetryTimeout(t *testing.T) {
+	t.Parallel()
 	drv := &flakyPingDriver{failuresBeforeSuccess: 1000}
 	c := newFlakyClient("flaky-retry-deadline", drv, 100, 1)
 
@@ -221,6 +225,7 @@ func TestConnectWithRetryStopsRetryingAtRetryTimeout(t *testing.T) {
 
 // A failed attempt that itself outlasts the retry timeout is not retried.
 func TestConnectWithRetryNoRetryAfterSlowFailedAttempt(t *testing.T) {
+	t.Parallel()
 	drv := &flakyPingDriver{failuresBeforeSuccess: 1000, pingDelay: 1200 * time.Millisecond}
 	c := newFlakyClient("flaky-retry-slow-failure", drv, 5, 1)
 

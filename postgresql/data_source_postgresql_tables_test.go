@@ -8,6 +8,7 @@ import (
 )
 
 func TestAccPostgresqlDataSourceTables(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	// Create the database outside of resource.Test
@@ -26,8 +27,8 @@ func TestAccPostgresqlDataSourceTables(t *testing.T) {
 	testAccPostgresqlDataSourceTablesDatabaseConfig := generateDataSourceTablesConfig(dbName)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:  func() { testAccPreCheck(t) },
-		Providers: testAccProviders,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlDataSourceTablesDatabaseConfig,
@@ -135,6 +136,7 @@ func generateDataSourceTablesConfig(dbName string) string {
 // member of, must be listed too (the rds profile is the relevant one: a real
 // superuser sees everything in information_schema anyway).
 func TestAccPostgresqlDataSourceTables_otherOwner(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -151,8 +153,8 @@ func TestAccPostgresqlDataSourceTables_otherOwner(t *testing.T) {
 	dbExecute(t, config.connStr(dbName), "CREATE MATERIALIZED VIEW dev_schema.app_matview AS SELECT 1 AS one")
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:  func() { testAccPreCheck(t) },
-		Providers: testAccProviders,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`

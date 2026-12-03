@@ -9,6 +9,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
+// The acceptance tests in this file don't call t.Parallel: they create and drop
+// extensions in the postgres database, which other tests share.
+
 func TestAccPostgresqlExtension_Basic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck: func() {
@@ -19,8 +22,8 @@ func TestAccPostgresqlExtension_Basic(t *testing.T) {
 			testSuperuserPreCheck(t)
 			testDropExtensionsIfExist(t, "pg_trgm")
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlExtensionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlExtensionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlExtensionConfig,
@@ -126,8 +129,8 @@ func TestAccPostgresqlExtension_SchemaRename(t *testing.T) {
 			testSuperuserPreCheck(t)
 			testDropExtensionsIfExist(t, "pg_trgm")
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlExtensionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlExtensionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlExtensionSchemaConfig(schemaFoo),
@@ -193,8 +196,8 @@ func TestAccPostgresqlExtension_Database(t *testing.T) {
 			testCheckCompatibleVersion(t, featureExtension)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlExtensionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlExtensionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlExtensionDatabaseConfig,
@@ -230,8 +233,8 @@ resource "postgresql_extension" "cascade" {
 			testSuperuserPreCheck(t)
 			testDropExtensionsIfExist(t, "pgcrypto")
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlExtensionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlExtensionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlExtensionConfig,
@@ -280,8 +283,8 @@ resource "postgresql_extension" "cascade" {
 			testSuperuserPreCheck(t)
 			testDropExtensionsIfExist(t, "earthdistance", "cube")
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlExtensionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlExtensionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlExtensionConfig,

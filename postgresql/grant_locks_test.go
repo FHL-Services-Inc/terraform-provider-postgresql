@@ -18,6 +18,9 @@ import (
 	"github.com/lib/pq"
 )
 
+// The acceptance tests in this file don't call t.Parallel: they wait for locks
+// with lock_timeout, which a loaded server makes flaky.
+
 func grantResourceData(t *testing.T, values map[string]any) *schema.ResourceData {
 	t.Helper()
 	d := resourcePostgreSQLGrant().TestResourceData()
@@ -528,7 +531,7 @@ resource "postgresql_grant" "listed_%[1]d" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: config(`["SELECT"]`), Check: checkAll([]string{"SELECT"})},
 			{Config: config(`["SELECT", "INSERT"]`), Check: checkAll([]string{"SELECT", "INSERT"})},

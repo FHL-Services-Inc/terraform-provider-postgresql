@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccPostgresqlFunction_Basic(t *testing.T) {
+	t.Parallel()
 	funcName := testUniqueName("basic_function")
 	config := fmt.Sprintf(`
 resource "postgresql_function" "basic_function" {
@@ -30,8 +31,8 @@ resource "postgresql_function" "basic_function" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featureFunction)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlFunctionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlFunctionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -50,6 +51,7 @@ resource "postgresql_function" "basic_function" {
 }
 
 func TestAccPostgresqlFunction_SpecificDatabase(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -76,8 +78,8 @@ resource "postgresql_function" "basic_function" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featureFunction)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlFunctionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlFunctionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(config, dbName),
@@ -98,6 +100,7 @@ resource "postgresql_function" "basic_function" {
 }
 
 func TestAccPostgresqlFunction_MultipleArgs(t *testing.T) {
+	t.Parallel()
 	schemaName := testUniqueName("test")
 	funcName := testUniqueName("increment")
 	config := fmt.Sprintf(`
@@ -136,8 +139,8 @@ resource "postgresql_function" "increment" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featureFunction)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlFunctionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlFunctionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -164,6 +167,7 @@ resource "postgresql_function" "increment" {
 }
 
 func TestAccPostgresqlFunction_Update(t *testing.T) {
+	t.Parallel()
 	funcName := testUniqueName("func")
 	configCreate := fmt.Sprintf(`
 resource "postgresql_function" "func" {
@@ -196,8 +200,8 @@ resource "postgresql_function" "func" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featureFunction)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlFunctionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlFunctionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: configCreate,
@@ -230,6 +234,7 @@ resource "postgresql_function" "func" {
 // An argument default with a comma, and a type modifier with a comma, read
 // back without a diff (#126).
 func TestAccPostgresqlFunction_ArgDefaultWithComma(t *testing.T) {
+	t.Parallel()
 	funcName := testUniqueName("comma_default")
 	config := fmt.Sprintf(`
 resource "postgresql_function" "f" {
@@ -260,8 +265,8 @@ resource "postgresql_function" "f" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featureFunction)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlFunctionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlFunctionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -280,6 +285,7 @@ resource "postgresql_function" "f" {
 
 // Schema-qualified argument types put extra dots into the resource ID (#127).
 func TestAccPostgresqlFunction_QualifiedArgType(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -316,8 +322,8 @@ resource "postgresql_function" "f" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featureFunction)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlFunctionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlFunctionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -335,6 +341,7 @@ resource "postgresql_function" "f" {
 
 // A dot in the function name puts an extra dot into the resource ID (#127).
 func TestAccPostgresqlFunction_DotInName(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -360,8 +367,8 @@ resource "postgresql_function" "f" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featureFunction)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlFunctionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlFunctionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -385,6 +392,7 @@ resource "postgresql_function" "f" {
 // function in a schema owned by another role, also when the function itself
 // is owned by that role (#209).
 func TestAccPostgresqlFunction_SchemaOwnedByOtherRole(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -443,8 +451,8 @@ resource "postgresql_function" "func" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featureFunction)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlFunctionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlFunctionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config(1),

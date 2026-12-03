@@ -134,6 +134,7 @@ func TestRevokeRoleQuery(t *testing.T) {
 }
 
 func TestAccPostgresqlGrantRole(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -162,7 +163,7 @@ func TestAccPostgresqlGrantRole(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlGrantRoleResources,
@@ -187,6 +188,7 @@ func TestAccPostgresqlGrantRole(t *testing.T) {
 // one, or with_admin_option flips to true and the resource is replaced right
 // after create (#138).
 func TestAccPostgresqlGrantRoleToProviderUser(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -208,7 +210,7 @@ func TestAccPostgresqlGrantRoleToProviderUser(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: resourceConfig,
@@ -236,6 +238,7 @@ func TestAccPostgresqlGrantRoleToProviderUser(t *testing.T) {
 // pick the row the provider created when the pair also has a row from another
 // grantor, here one WITH ADMIN OPTION granted by a CREATEROLE role (#151).
 func TestAccPostgresqlGrantRoleNonBootstrapSuperuser(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 	skipIfNotSuperuser(t)
 
@@ -297,9 +300,7 @@ resource "postgresql_grant_role" "grant" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		ProviderFactories: map[string]func() (*schema.Provider, error){
-			"postgresql": func() (*schema.Provider, error) { return Provider(), nil },
-		},
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: resourceConfig,

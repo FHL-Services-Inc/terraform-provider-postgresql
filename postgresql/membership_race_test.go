@@ -16,6 +16,9 @@ import (
 	"github.com/lib/pq"
 )
 
+// The acceptance tests in this file don't call t.Parallel: they race sessions
+// against each other on purpose and look at pg_stat_activity.
+
 // TestAccPostgresqlGrant_DatabaseMembershipRace runs database grants on
 // databases owned by one role while postgresql_database resources with the
 // same owner are created and destroyed in the same apply (#152).
@@ -115,8 +118,8 @@ resource "postgresql_grant" "db" {
 		PreCheck: func() {
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
-		Steps:     testSteps,
+		ProviderFactories: testAccProviderFactories,
+		Steps:             testSteps,
 	})
 }
 
@@ -232,7 +235,7 @@ SELECT coalesce(array_agg(privilege_type::text ORDER BY privilege_type), '{}')
 		PreCheck: func() {
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		ProviderFactories: singleConnProviderFactories,
+		ProviderFactories: testAccProviderFactories,
 		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{

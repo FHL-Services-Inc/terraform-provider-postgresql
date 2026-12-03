@@ -5,10 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 func openTestRoleLookupDB(t *testing.T) (*sql.DB, *sql.Tx) {
@@ -27,7 +25,7 @@ func openTestRoleLookupDB(t *testing.T) (*sql.DB, *sql.Tx) {
 }
 
 func testRoleLookupName(t *testing.T) (existing, missing string) {
-	suffix := strconv.Itoa(int(time.Now().UnixNano()))
+	suffix := testUniqueSuffix()
 	existing = fmt.Sprintf("%s_lookup_%s", roleNamePrefix, suffix)
 	missing = fmt.Sprintf("%s_missing_%s", roleNamePrefix, suffix)
 	return

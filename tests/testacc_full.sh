@@ -1,5 +1,25 @@
 #!/bin/bash
-set -e
+#
+# Run the acceptance tests in every profile: superuser and rds (a
+# non-superuser like on RDS). Each profile gets a PostgreSQL container of its
+# own (compose project tfacc-<profile>, its own port), and the profiles run at
+# the same time. The output of each profile is written to a file and printed
+# when it is done.
+#
+# Settings (environment):
+#   PGVERSION         server version of the test image (tests/build)
+#   TEST_RUN          passed to `go test -run` (CI uses it to run one shard)
+#   TEST_PARALLEL     passed to `go test -parallel` (default: GOMAXPROCS)
+#   TESTACC_PROFILES  profiles to run (default "superuser rds")
+#   TESTACC_LOG_DIR   where the output of each profile goes (default: a
+#                     temporary directory)
+set -uo pipefail
+
+cd "$(dirname "$0")/.." || exit 1
+
+profiles=${TESTACC_PROFILES:-superuser rds}
+log_dir=${TESTACC_LOG_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/testacc.XXXXXX")}
+mkdir -p "$log_dir"
 
 log() {
   echo "####################"
@@ -7,33 +27,72 @@ log() {
   echo "####################"
 }
 
-setup() {
-    "$(pwd)"/tests/testacc_setup.sh
-}
+run_profile() {
+  local profile=$1
+  # The setup and cleanup scripts, the switch_* scripts and the compose file
+  # read these.
+  export TESTACC_PORT=$2 COMPOSE_PROJECT_NAME="tfacc-$profile"
 
-run() {
-  # TEST_RUN, if set, is passed to -run (CI uses it to run one shard).
-  args=(-count=1 ./postgresql -v -timeout 120m)
+  log "setup ($profile, port $TESTACC_PORT)"
+  if ! tests/testacc_setup.sh; then
+    tests/testacc_cleanup.sh
+    return 1
+  fi
+  # shellcheck source=/dev/null
+  source "tests/switch_$profile.sh"
+
+  log "run ($profile)"
+  local args=(-count=1 ./postgresql -v -timeout 120m)
   if [ -n "${TEST_RUN:-}" ]; then
     args+=(-run "$TEST_RUN")
   fi
+  if [ -n "${TEST_PARALLEL:-}" ]; then
+    args+=(-parallel "$TEST_PARALLEL")
+  fi
   go test "${args[@]}"
-  
-  # keep the return value for the scripts to fail and clean properly
-  return $?
+  local rc=$?
+
+  log "cleanup ($profile)"
+  tests/testacc_cleanup.sh
+  return $rc
 }
 
-cleanup() {
-    "$(pwd)"/tests/testacc_cleanup.sh
-}
+# Build the image once, before the compose projects start: they would both
+# build it otherwise. CI loads it beforehand.
+image="tests-postgres:${PGVERSION:-latest}"
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  log "build $image"
+  docker compose -f tests/docker-compose.yml build || exit 1
+fi
+# Compile the tests once too.
+go test -count=1 -run '^$' ./postgresql >/dev/null || exit 1
 
-run_suite() {
-    suite=${1?}
-    log "setup ($1)" && setup
-    source "./tests/switch_$suite.sh"
-    log "run ($1)" && run || (log "cleanup" && cleanup && exit 1)
-    log "cleanup ($1)" && cleanup
-}
+port=25432
+pids=()
+for profile in $profiles; do
+  run_profile "$profile" "$port" >"$log_dir/$profile.log" 2>&1 &
+  pids+=($!)
+  echo "testacc: $profile on port $port, output in $log_dir/$profile.log"
+  port=$((port + 1))
+done
 
-run_suite "superuser"
-run_suite "rds"
+rc=0
+failed=()
+i=0
+for profile in $profiles; do
+  if ! wait "${pids[$i]}"; then
+    rc=1
+    failed+=("$profile")
+  fi
+  cat "$log_dir/$profile.log"
+  i=$((i + 1))
+done
+
+if [ "$rc" -ne 0 ]; then
+  for profile in "${failed[@]}"; do
+    echo
+    echo "testacc: $profile failed:"
+    grep -E -e '^\s*--- FAIL' -e '^(FAIL|panic:)' "$log_dir/$profile.log" || true
+  done
+fi
+exit "$rc"

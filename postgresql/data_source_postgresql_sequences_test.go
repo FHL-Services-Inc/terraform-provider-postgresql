@@ -8,6 +8,7 @@ import (
 )
 
 func TestAccPostgresqlDataSourceSequences(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	// Create the database outside of resource.Test
@@ -26,8 +27,8 @@ func TestAccPostgresqlDataSourceSequences(t *testing.T) {
 	testAccPostgresqlDataSourceSequencesDatabaseConfig := generateDataSourceSequencesConfig(dbName)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:  func() { testAccPreCheck(t) },
-		Providers: testAccProviders,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlDataSourceSequencesDatabaseConfig,
@@ -112,6 +113,7 @@ func generateDataSourceSequencesConfig(dbName string) string {
 // Identity column sequences and sequences owned by a role the provider user
 // has no privileges on must be listed too.
 func TestAccPostgresqlDataSourceSequences_identityAndOtherOwner(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -127,8 +129,8 @@ func TestAccPostgresqlDataSourceSequences_identityAndOtherOwner(t *testing.T) {
 	createTestSequences(t, dbSuffix, []string{"dev_schema.other_seq"}, roleName)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:  func() { testAccPreCheck(t) },
-		Providers: testAccProviders,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`

@@ -101,6 +101,8 @@ In order to run the full suite of Acceptance tests, run `make testacc`.
 $ make testacc
 ```
 
+`make testacc` starts one PostgreSQL container per profile (superuser on port 25432, the RDS-like non-superuser on 25433) and runs both profiles at the same time; the output of each is printed when it is done. Within a profile the tests run in parallel (`TEST_PARALLEL=n` sets `go test -parallel`, `TEST_RUN` selects tests, `PGVERSION` the server version); see `tests/testacc_full.sh`.
+
 In order to manually run some Acceptance test locally, run the following commands:
 ```sh
 # spins up a local docker postgres container

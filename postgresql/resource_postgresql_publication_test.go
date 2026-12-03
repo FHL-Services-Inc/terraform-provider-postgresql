@@ -86,6 +86,7 @@ func testAccCheckPostgresqlPublicationExists(n string) resource.TestCheckFunc {
 }
 
 func TestAccPostgresqlPublication_Database(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -111,8 +112,8 @@ func TestAccPostgresqlPublication_Database(t *testing.T) {
 			testCheckCompatibleVersion(t, featurePublication)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlPublicationDatabaseConfig,
@@ -131,6 +132,7 @@ func TestAccPostgresqlPublication_Database(t *testing.T) {
 }
 
 func TestAccPostgresqlPublication_UpdateTables(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -162,8 +164,8 @@ func TestAccPostgresqlPublication_UpdateTables(t *testing.T) {
 			testCheckCompatibleVersion(t, featurePublication)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config:  testAccPostgresqlPublicationBaseConfig,
@@ -203,6 +205,7 @@ func TestAccPostgresqlPublication_UpdateTables(t *testing.T) {
 }
 
 func TestAccPostgresqlPublication_UpdatePublishParams(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -234,8 +237,8 @@ func TestAccPostgresqlPublication_UpdatePublishParams(t *testing.T) {
 			testCheckCompatibleVersion(t, featurePubTruncate)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config:  testAccPostgresqlPublicationBaseConfig,
@@ -279,6 +282,7 @@ func TestAccPostgresqlPublication_UpdatePublishParams(t *testing.T) {
 }
 
 func TestAccPostgresqlPublication_UpdatePublishParamsWithoutTruncate(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -310,8 +314,8 @@ func TestAccPostgresqlPublication_UpdatePublishParamsWithoutTruncate(t *testing.
 			testCheckCompatibleVersion(t, featurePubWithoutTruncate)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config:  testAccPostgresqlPublicationBaseConfig,
@@ -351,6 +355,7 @@ func TestAccPostgresqlPublication_UpdatePublishParamsWithoutTruncate(t *testing.
 }
 
 func TestAccPostgresqlPublication_UpdateOwner(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -384,8 +389,8 @@ func TestAccPostgresqlPublication_UpdateOwner(t *testing.T) {
 			testCheckCompatibleVersion(t, featurePublication)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config:  testAccPostgresqlPublicationBaseConfig,
@@ -419,6 +424,7 @@ func TestAccPostgresqlPublication_UpdateOwner(t *testing.T) {
 }
 
 func TestAccPostgresqlPublication_UpdateName(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -446,8 +452,8 @@ func TestAccPostgresqlPublication_UpdateName(t *testing.T) {
 			testCheckCompatibleVersion(t, featurePublication)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 
 		Steps: []resource.TestStep{
 			{
@@ -498,6 +504,7 @@ func checkPublicationExists(txn *sql.Tx, pubName string) (bool, error) {
 }
 
 func TestAccPostgresqlPublication_Basic(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -528,8 +535,8 @@ resource "postgresql_publication" "test" {
 			testCheckCompatibleVersion(t, featurePubTruncate)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlPublicationBasicConfig,
@@ -568,6 +575,7 @@ resource "postgresql_publication" "test" {
 }
 
 func TestAccPostgresqlPublication_BasicWithoutTruncate(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -598,8 +606,8 @@ resource "postgresql_publication" "test" {
 			testCheckCompatibleVersion(t, featurePubWithoutTruncate)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlPublicationBasicConfig,
@@ -636,6 +644,7 @@ resource "postgresql_publication" "test" {
 }
 
 func TestAccPostgresqlPublication_ConflictTables(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -657,8 +666,8 @@ resource "postgresql_publication" "test" {
 			testCheckCompatibleVersion(t, featurePublication)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config:      testAccPostgresqlPublicationBasicConfig,
@@ -669,6 +678,7 @@ resource "postgresql_publication" "test" {
 }
 
 func TestAccPostgresqlPublication_CheckPublishViaRoot(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -698,8 +708,8 @@ resource "postgresql_publication" "test" {
 			testCheckCompatibleVersion(t, featurePublishViaRoot)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlPublicationBasicConfig,
@@ -736,6 +746,7 @@ resource "postgresql_publication" "test" {
 }
 
 func TestAccPostgresqlPublication_CheckPublishParams(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -778,8 +789,8 @@ resource "postgresql_publication" "test" {
 			testCheckCompatibleVersion(t, featurePublication)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlPublicationBasicConfig,
@@ -826,6 +837,7 @@ resource "postgresql_publication" "test" {
 // found by Read: import works and the next plan shows no drift. The
 // publication is created out of band to exercise the import path.
 func TestAccPostgresqlPublication_QuotedName(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -848,8 +860,8 @@ resource "postgresql_publication" "quoted" {
 			testCheckCompatibleVersion(t, featurePublication)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				PreConfig: func() {
@@ -888,6 +900,7 @@ resource "postgresql_publication" "quoted" {
 // unquoted owner with a dash is a syntax error and an unquoted mixed-case
 // name is folded to lower case, so Read would not find the publication.
 func TestAccPostgresqlPublication_QuotedNameAndOwner(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -924,8 +937,8 @@ resource "postgresql_publication" "test" {
 			testCheckCompatibleVersion(t, featurePublication)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config("owner1", "test_schema.test_table_1", `["insert"]`),
@@ -955,6 +968,7 @@ resource "postgresql_publication" "test" {
 // Importing a publication by "<database>.<name>" must keep the name in the
 // resource ID (#123); it used to be stored as "<database>.".
 func TestAccPostgresqlPublication_Import(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -976,8 +990,8 @@ resource "postgresql_publication" "test" {
 			testCheckCompatibleVersion(t, featurePublication)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPublicationDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPublicationDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -1006,6 +1020,7 @@ resource "postgresql_publication" "test" {
 // state, the next Read would look the publication up by it and take over the
 // publication that already has that name (destroy would then drop it).
 func TestAccPostgresqlPublication_FailedRenameKeepsOldState(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -1026,7 +1041,7 @@ resource "postgresql_publication" "test" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePublication)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		CheckDestroy: resource.ComposeTestCheckFunc(
 			testAccCheckPostgresqlPublicationDestroy,
 			testAccCheckPublicationExistsInDB(dbName, "legacy"),

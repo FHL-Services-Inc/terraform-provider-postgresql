@@ -9,6 +9,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
+// The acceptance tests in this file don't call t.Parallel: replication slots
+// are limited server-wide (max_replication_slots) and shared with the
+// subscription tests.
+
 func TestAccPostgresqlPhysicalReplicationSlot_Basic(t *testing.T) {
 	skipIfNotAcc(t)
 
@@ -19,8 +23,8 @@ func TestAccPostgresqlPhysicalReplicationSlot_Basic(t *testing.T) {
 			testAccPreCheck(t)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPhysicalReplicationSlotDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPhysicalReplicationSlotDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -51,8 +55,8 @@ func TestAccPostgresqlPhysicalReplicationSlot_Disappears(t *testing.T) {
 			testAccPreCheck(t)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlPhysicalReplicationSlotDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlPhysicalReplicationSlotDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`

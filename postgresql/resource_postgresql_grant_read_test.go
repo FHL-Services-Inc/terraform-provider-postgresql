@@ -442,7 +442,7 @@ func testAccGrantReadDisappears(t *testing.T, drop func(t *testing.T, dbName, ro
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: tfConfig,
@@ -465,6 +465,7 @@ func testAccGrantReadDisappears(t *testing.T, drop func(t *testing.T, dbName, ro
 }
 
 func TestAccPostgresqlGrantRead_RoleDisappears(t *testing.T) {
+	t.Parallel()
 	testAccGrantReadDisappears(t, func(t *testing.T, dbName, roleName string) {
 		config := getTestConfig(t)
 		// Membership lets a non-superuser (rds profile) drop what the role owns.
@@ -475,6 +476,7 @@ func TestAccPostgresqlGrantRead_RoleDisappears(t *testing.T) {
 }
 
 func TestAccPostgresqlGrantRead_SchemaDisappears(t *testing.T) {
+	t.Parallel()
 	testAccGrantReadDisappears(t, func(t *testing.T, dbName, _ string) {
 		config := getTestConfig(t)
 		dbExecute(t, config.connStr(dbName), "DROP SCHEMA test_schema CASCADE")
@@ -482,6 +484,7 @@ func TestAccPostgresqlGrantRead_SchemaDisappears(t *testing.T) {
 }
 
 func TestAccPostgresqlGrantRead_DatabaseDisappears(t *testing.T) {
+	t.Parallel()
 	testAccGrantReadDisappears(t, func(t *testing.T, dbName, _ string) {
 		if err := testAccDropDatabase(t, dbName)(nil); err != nil {
 			t.Fatal(err)
@@ -495,6 +498,7 @@ func TestAccPostgresqlGrantRead_DatabaseDisappears(t *testing.T) {
 // column query joined grantees on pg_roles, where PUBLIC has no row, so it
 // always reported the columns as missing.
 func TestAccPostgresqlGrantRead_PublicColumns(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -510,7 +514,7 @@ func TestAccPostgresqlGrantRead_PublicColumns(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`

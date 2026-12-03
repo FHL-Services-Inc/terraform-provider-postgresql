@@ -7,6 +7,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
 
+// The acceptance tests in this file don't call t.Parallel: they wait for locks
+// with lock_timeout, which a loaded server makes flaky.
+
 // TestAccPostgresqlRoleLocksSharedMembers applies resources that lock two roles
 // sharing members in parallel: the owner role, which the app role is a member
 // of, and the app role. On PostgreSQL 16+ a non-superuser with CREATEROLE is
@@ -81,8 +84,8 @@ resource "postgresql_grant_role" "member" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,

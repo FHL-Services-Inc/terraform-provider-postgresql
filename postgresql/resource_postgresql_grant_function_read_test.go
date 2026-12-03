@@ -309,6 +309,7 @@ func readFunctionPrivilegesForTest(
 // signature select that overload, however its types are spelled, and are
 // reported under the entry as written; unknown entries yield no row.
 func TestAccPostgresqlGrantReadFunctionPrivilegesQuery(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -512,6 +513,7 @@ func TestAccPostgresqlGrantReadFunctionPrivilegesQuery(t *testing.T) {
 // dropped are not compared, PUBLIC grants are read, and a plan right after
 // apply is empty.
 func TestAccPostgresqlGrantFunctionOverloads(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -624,7 +626,7 @@ resource "postgresql_grant" "all_functions" {
 			testCheckCompatibleVersion(t, featurePrivileges)
 			testCheckCompatibleVersion(t, featureRoutine)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				// The framework also checks that a plan right after apply is

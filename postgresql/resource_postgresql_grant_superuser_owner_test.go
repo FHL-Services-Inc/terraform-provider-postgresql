@@ -79,6 +79,7 @@ func (f superuserOwnerFixture) checkSchemaUsage(t *testing.T, want bool) resourc
 // superuser and the provider holds the privileges WITH GRANT OPTION, so it
 // grants and revokes them directly (#114).
 func TestAccPostgresqlGrant_SuperuserOwnerGrantOption(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	f, teardown := setupSuperuserOwnerFixture(t, true)
@@ -89,7 +90,7 @@ func TestAccPostgresqlGrant_SuperuserOwnerGrantOption(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: f.tfConfig(),
@@ -122,6 +123,7 @@ func TestAccPostgresqlGrant_SuperuserOwnerGrantOption(t *testing.T) {
 // GRANT would only raise a WARNING and change nothing, so the apply must fail
 // and say what to do instead of succeeding silently (#114).
 func TestAccPostgresqlGrant_SuperuserOwnerNoGrantOption(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 	skipIfSuperuserProvider(t)
 
@@ -133,7 +135,7 @@ func TestAccPostgresqlGrant_SuperuserOwnerNoGrantOption(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: f.tfConfig(),

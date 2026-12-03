@@ -82,6 +82,7 @@ func TestBuildReadTableRolePrivilegesQuery(t *testing.T) {
 // Every row carries the role_exists/schema_exists flags; with no matching
 // relation a single row with a NULL relation is returned.
 func TestAccPostgresqlGrantReadTablePrivilegesQuery(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -563,6 +564,7 @@ func TestCreateRevokeQuery(t *testing.T) {
 }
 
 func TestAccPostgresqlGrant(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	// We have to create the database outside of resource.Test
@@ -593,7 +595,7 @@ func TestAccPostgresqlGrant(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(testGrant, `["SELECT"]`),
@@ -646,6 +648,7 @@ func TestAccPostgresqlGrant(t *testing.T) {
 }
 
 func TestAccPostgresqlGrantColumns(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -673,7 +676,7 @@ func TestAccPostgresqlGrantColumns(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(testGrant, `["test_column_one", "test_column_two"]`, `["SELECT"]`),
@@ -739,6 +742,7 @@ func TestAccPostgresqlGrantColumns(t *testing.T) {
 // as a replace on the plan right after apply), and a revoke done outside
 // Terraform on a partitioned table must show up as drift.
 func TestAccPostgresqlGrantViewAndPartitionedTable(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -794,7 +798,7 @@ func TestAccPostgresqlGrantViewAndPartitionedTable(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				// The plan run after apply must be empty: the view column
@@ -819,6 +823,7 @@ func TestAccPostgresqlGrantViewAndPartitionedTable(t *testing.T) {
 }
 
 func TestAccPostgresqlGrantObjects(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -847,7 +852,7 @@ func TestAccPostgresqlGrantObjects(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(testGrant, `["test_table"]`),
@@ -918,6 +923,7 @@ func TestAccPostgresqlGrantObjects(t *testing.T) {
 // dropped outside Terraform: the REVOKE only names the objects that still
 // exist (#115).
 func TestAccPostgresqlGrantObjectsDroppedOutside(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	cases := []struct {
@@ -984,7 +990,7 @@ func TestAccPostgresqlGrantObjectsDroppedOutside(t *testing.T) {
 					testAccPreCheck(t)
 					testCheckCompatibleVersion(t, featurePrivileges)
 				},
-				Providers: testAccProviders,
+				ProviderFactories: testAccProviderFactories,
 				Steps: []resource.TestStep{
 					{
 						Config: testGrant,
@@ -1007,6 +1013,7 @@ func TestAccPostgresqlGrantObjectsDroppedOutside(t *testing.T) {
 }
 
 func TestAccPostgresqlGrantObjectsError(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	resource.Test(t, resource.TestCase{
@@ -1014,7 +1021,7 @@ func TestAccPostgresqlGrantObjectsError(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: `resource "postgresql_grant" "test" {
@@ -1062,6 +1069,7 @@ func TestAccPostgresqlGrantObjectsError(t *testing.T) {
 }
 
 func TestAccPostgresqlGrantColumnsError(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	resource.Test(t, resource.TestCase{
@@ -1069,7 +1077,7 @@ func TestAccPostgresqlGrantColumnsError(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: `resource "postgresql_grant" "test" {
@@ -1123,6 +1131,7 @@ func TestAccPostgresqlGrantColumnsError(t *testing.T) {
 }
 
 func TestAccPostgresqlGrantPublic(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -1169,7 +1178,7 @@ func TestAccPostgresqlGrantPublic(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(testGrant, `["SELECT"]`),
@@ -1217,6 +1226,7 @@ func TestAccPostgresqlGrantPublic(t *testing.T) {
 }
 
 func TestAccPostgresqlGrantEmptyPrivileges(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -1247,7 +1257,7 @@ func TestAccPostgresqlGrantEmptyPrivileges(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: tfConfig,
@@ -1266,6 +1276,7 @@ func TestAccPostgresqlGrantEmptyPrivileges(t *testing.T) {
 }
 
 func TestAccPostgresqlGrantFunction(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -1313,7 +1324,7 @@ resource postgresql_grant "test" {
 					testAccPreCheck(t)
 					testCheckCompatibleVersion(t, featurePrivileges)
 				},
-				Providers: testAccProviders,
+				ProviderFactories: testAccProviderFactories,
 				Steps: []resource.TestStep{
 					{
 						Config: tfConfig,
@@ -1332,6 +1343,7 @@ resource postgresql_grant "test" {
 }
 
 func TestAccPostgresqlGrantFunctionWithArgs(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -1380,7 +1392,7 @@ resource postgresql_grant "test" {
 					testAccPreCheck(t)
 					testCheckCompatibleVersion(t, featurePrivileges)
 				},
-				Providers: testAccProviders,
+				ProviderFactories: testAccProviderFactories,
 				Steps: []resource.TestStep{
 					{
 						Config: tfConfig,
@@ -1399,6 +1411,7 @@ resource postgresql_grant "test" {
 }
 
 func TestAccPostgresqlGrantProcedure(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 	testCheckCompatibleVersion(t, featureProcedure)
 
@@ -1447,7 +1460,7 @@ resource postgresql_grant "test" {
 					testAccPreCheck(t)
 					testCheckCompatibleVersion(t, featurePrivileges)
 				},
-				Providers: testAccProviders,
+				ProviderFactories: testAccProviderFactories,
 				Steps: []resource.TestStep{
 					{
 						Config: tfConfig,
@@ -1466,6 +1479,7 @@ resource postgresql_grant "test" {
 }
 
 func TestAccPostgresqlGrantRoutine(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 	testCheckCompatibleVersion(t, featureRoutine)
 
@@ -1520,7 +1534,7 @@ resource postgresql_grant "test" {
 					testAccPreCheck(t)
 					testCheckCompatibleVersion(t, featurePrivileges)
 				},
-				Providers: testAccProviders,
+				ProviderFactories: testAccProviderFactories,
 				Steps: []resource.TestStep{
 					{
 						Config: tfConfigRoutine,
@@ -1540,6 +1554,7 @@ resource postgresql_grant "test" {
 }
 
 func TestAccPostgresqlGrantDatabase(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("test_grant_role")
 	dbName := testUniqueName("test_grant_db")
 
@@ -1570,7 +1585,7 @@ resource "postgresql_grant" "test" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			// Not allowed to create
 			{
@@ -1607,6 +1622,7 @@ resource "postgresql_grant" "test" {
 // member of the database owner, otherwise PostgreSQL only emits
 // "WARNING: no privileges were granted/revoked" and nothing changes (#113).
 func TestAccPostgresqlGrantDatabaseNotOwned(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	var (
@@ -1659,7 +1675,7 @@ resource "postgresql_grant" "ro_connect" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(tfConfig, `["CONNECT"]`),
@@ -1719,6 +1735,7 @@ resource "postgresql_grant" "ro_connect" {
 // taking the owner membership (#113) happens in the same transaction: nothing
 // in a grant write may wait for a second connection from that pool.
 func TestAccPostgresqlGrantDatabaseMaxConnectionsOne(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	var (
@@ -1772,7 +1789,7 @@ resource "postgresql_grant" "ro_connect" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		ProviderFactories: singleConnProviderFactories,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: tfConfig,
@@ -1820,6 +1837,7 @@ SELECT EXISTS (
 }
 
 func TestAccPostgresqlImplicitGrants(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -1853,7 +1871,7 @@ func TestAccPostgresqlImplicitGrants(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(testGrant, `["ALL"]`),
@@ -1897,6 +1915,7 @@ func TestAccPostgresqlImplicitGrants(t *testing.T) {
 }
 
 func TestAccPostgresqlGrantSchema(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("test_grant_role")
 	schemaName := testUniqueName("test_schema")
 
@@ -1929,7 +1948,7 @@ resource "postgresql_grant" "test" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(config, `["USAGE"]`),
@@ -1960,6 +1979,7 @@ resource "postgresql_grant" "test" {
 }
 
 func TestAccPostgresqlGrantForeignDataWrapper(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 	skipIfNotSuperuser(t)
 
@@ -2003,7 +2023,7 @@ resource "postgresql_grant" "test" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			// Grant usage
 			{
@@ -2028,6 +2048,7 @@ resource "postgresql_grant" "test" {
 }
 
 func TestAccPostgresqlGrantForeignServer(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 	skipIfNotSuperuser(t)
 
@@ -2082,7 +2103,7 @@ resource "postgresql_grant" "test" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			// Grant usage
 			{
@@ -2107,6 +2128,7 @@ resource "postgresql_grant" "test" {
 }
 
 func TestAccPostgresqlGrantOwnerPG15(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -2149,7 +2171,7 @@ func TestAccPostgresqlGrantOwnerPG15(t *testing.T) {
 
 			}()
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: tfConfig,

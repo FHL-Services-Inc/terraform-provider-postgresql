@@ -6,15 +6,27 @@
 #   scripts/test-shard.sh tests  <index> <total> tests of one shard (0-based index)
 #   scripts/test-shard.sh regex  <index> <total> a `go test -run` regex for one shard
 #   scripts/test-shard.sh verify <total>         check that the shards cover every test
+#   scripts/test-shard.sh durations <log>...     durations file from `go test -v` output
 #
-# Tests are sorted (LC_ALL=C) and dealt round-robin, so shard membership only
-# depends on the set of test names. `verify` fails when a test would be run by
-# no shard or by more than one, and when a shard's regex does not select
-# exactly the tests assigned to it (checked with `go test -list`, which matches
-# names the same way as `-run`).
+# Tests are balanced by their duration in $DURATIONS (tests/acc_durations.tsv:
+# name, mean seconds per run, serial or parallel). The serial tests and the
+# parallel ones (t.Parallel) are dealt separately, longest first, each to the
+# shard with the least of that kind so far: a shard runs its serial tests one
+# after the other, then its parallel ones together. A test missing from the
+# file counts as a 1 s parallel test. Shard membership only depends on the set
+# of test names and on the file.
+#
+# `verify` fails when a test would be run by no shard or by more than one, and
+# when a shard's regex does not select exactly the tests assigned to it
+# (checked with `go test -list`, which matches names the same way as `-run`).
+#
+# To refresh the durations from a CI run (any `go test -v` output works):
+#   gh run view <run id> --log > run.log
+#   scripts/test-shard.sh durations run.log > tests/acc_durations.tsv
 set -euo pipefail
 
 PKG=${PKG:-./postgresql/}
+DURATIONS=${DURATIONS:-$(dirname "$0")/../tests/acc_durations.tsv}
 export LC_ALL=C
 
 list_matching() {
@@ -43,7 +55,23 @@ check_shard_args() {
 
 shard_tests() {
 	local index=$1 total=$2
-	all_tests | awk -v i="$index" -v n="$total" '(NR - 1) % n == i'
+	all_tests |
+		awk -v durations="$DURATIONS" 'BEGIN {
+			FS = "\t"; OFS = "\t"
+			while ((getline line < durations) > 0) {
+				if (line ~ /^#/ || line == "") continue
+				split(line, f, "\t"); sec[f[1]] = f[2]; mode[f[1]] = f[3]
+			}
+		}
+		{ print (($1 in mode) ? mode[$1] : "parallel"), (($1 in sec) ? sec[$1] : 1), $1 }' |
+		sort -t "$(printf '\t')" -k1,1 -k2,2gr -k3,3 |
+		awk -F '\t' -v i="$index" -v n="$total" '{
+			best = 0
+			for (s = 1; s < n; s++) if (load[$1, s] + 0 < load[$1, best] + 0) best = s
+			load[$1, best] += $2
+			if (best == i) print $3
+		}' |
+		sort
 }
 
 shard_regex() {
@@ -80,6 +108,25 @@ verify() {
 	echo "OK: $(all_tests | wc -l | tr -d ' ') tests, each in exactly one of $total shards"
 }
 
+# Mean duration of every top-level test in `go test -v` output, and whether it
+# ran in parallel (=== PAUSE). Lines may carry a prefix (GitHub Actions logs).
+durations() {
+	echo "# Mean duration in seconds of one run of each acceptance test, and how it"
+	echo "# runs. Used by scripts/test-shard.sh to balance the CI shards; refresh it"
+	echo "# with \`scripts/test-shard.sh durations\` (see the header of that script)."
+	cat "$@" | awk '
+		match($0, /=== PAUSE Test[^ \/]+$/) { par[substr($0, RSTART + 10)] = 1; next }
+		match($0, /--- (PASS|FAIL|SKIP): Test[^ \/]+ \([0-9.]+s\)/) {
+			split(substr($0, RSTART, RLENGTH), f, " ")
+			name = f[3]; d = f[4]; gsub(/[()s]/, "", d)
+			sum[name] += d; n[name]++
+		}
+		END {
+			for (t in n) printf "%s\t%.2f\t%s\n", t, sum[t] / n[t], (t in par) ? "parallel" : "serial"
+		}' |
+		sort
+}
+
 cmd=${1:-}
 case "$cmd" in
 list | tests | regex | verify) _ALL_TESTS=$(all_tests) ;;
@@ -95,8 +142,12 @@ regex)
 	shard_regex "$2" "$3"
 	;;
 verify) verify "${2:-}" ;;
+durations)
+	shift
+	durations "$@"
+	;;
 *)
-	sed -n '3,8p' "$0" >&2
+	sed -n '3,9p' "$0" >&2
 	exit 2
 	;;
 esac

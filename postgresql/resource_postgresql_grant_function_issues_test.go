@@ -29,6 +29,7 @@ func serverVersionNum(t *testing.T, dsn string) int {
 // #63: an out-of-band revoke on a signature entry ("f(integer)") and a
 // function revoke hidden by a same-name procedure grant were not detected.
 func TestAccPostgresqlGrantFunctionSignatureRevokes(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -82,7 +83,7 @@ resource "postgresql_grant" "fn_only" {
 			testCheckCompatibleVersion(t, featurePrivileges)
 			testCheckCompatibleVersion(t, featureProcedure)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: tfConfig},
 			{
@@ -133,6 +134,7 @@ resource "postgresql_grant" "fn_only" {
 // ("p(IN a text, OUT b integer)"), as GRANT accepts them, did not detect
 // out-of-band revokes. OUT arguments are not part of a routine's identity.
 func TestAccPostgresqlGrantFunctionArgNamesAndModesRevokes(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -190,7 +192,7 @@ resource "postgresql_grant" "modes" {
 			testCheckCompatibleVersion(t, featurePrivileges)
 			testCheckCompatibleVersion(t, featureProcedure)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: tfConfig},
 			{

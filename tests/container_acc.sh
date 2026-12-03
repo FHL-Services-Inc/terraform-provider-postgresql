@@ -143,13 +143,16 @@ cmd_start() {
     exists && die "container $NAME already exists (use restart, or stop it first)"
 
     log "starting $IMAGE as $NAME on 127.0.0.1:$PORT"
+    # The server settings are those of tests/docker-compose.yml.
     # shellcheck disable=SC2086 # CONTAINER_ACC_RUN_ARGS is meant to be split
     "$CLI" run -d --rm --name "$NAME" \
         -e POSTGRES_PASSWORD="$SUPERUSER_PASSWORD" \
         -p "127.0.0.1:$PORT:5432" \
         ${CONTAINER_ACC_RUN_ARGS:-} \
         "$IMAGE" \
-        postgres -c wal_level=logical -c max_replication_slots=10 >/dev/null
+        postgres -c wal_level=logical -c max_replication_slots=10 \
+        -c max_connections=300 \
+        -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
     wait_ready
 
     if [ "$profile" = rds ]; then

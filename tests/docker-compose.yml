@@ -1,9 +1,12 @@
 services:
     postgres:
-        build: 
+        build:
           context: build
           args:
             - PGVERSION=${PGVERSION}
+        # One image per server version, shared by every compose project:
+        # testacc_full.sh runs each profile in a project of its own.
+        image: tests-postgres:${PGVERSION:-latest}
         user: postgres
         command:
           - "postgres"
@@ -13,10 +16,21 @@ services:
           - "max_replication_slots=10"
           - "-c"
           - "shared_preload_libraries=/opt/dummy_seclabel/dummy_seclabel"
+          # The acceptance tests run in parallel, each with pools of its own.
+          - "-c"
+          - "max_connections=300"
+          # A throwaway server: no need to wait for the disk. Every test
+          # creates and drops a database.
+          - "-c"
+          - "fsync=${TESTACC_FSYNC:-off}"
+          - "-c"
+          - "synchronous_commit=${TESTACC_FSYNC:-off}"
+          - "-c"
+          - "full_page_writes=${TESTACC_FSYNC:-off}"
         environment:
             POSTGRES_PASSWORD: ${PGPASSWORD}
         ports:
-            - 25432:5432
+            - ${TESTACC_PORT:-25432}:5432
         healthcheck:
           # TCP, not the socket: the image's init-time server only listens on
           # the socket, so this turns healthy once the real server is up.

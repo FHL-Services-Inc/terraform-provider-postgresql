@@ -6,11 +6,14 @@ name: test
 # test-full-matrix.yml) test 12-19.
 #
 # The acceptance suite of each version is split into shards by
-# scripts/test-shard.sh: SHARDS_PR on the PR subset (fast feedback), and
+# scripts/test-shard.sh, balanced by the test durations in
+# tests/acc_durations.tsv: SHARDS_PR on the PR subset (fast feedback), and
 # SHARDS_FULL on the full matrix (each shard has ~1.5 min of fixed setup, so
-# fewer shards are cheaper where nobody is waiting). Every shard runs both the
-# superuser and the rds profile. The `unit` job checks that the shards cover
-# every test for both shard counts.
+# fewer shards are cheaper where nobody is waiting). Every shard runs the
+# superuser and the rds profile at the same time, each against its own
+# container (tests/testacc_full.sh), and most tests run in parallel
+# (t.Parallel). The `unit` job checks that the shards cover every test for
+# both shard counts.
 #
 # The suite runs with the provider's default connection settings
 # (max_idle_connections = 5, binary_parameters = true). The "old defaults"
@@ -51,8 +54,8 @@ permissions:
   contents: read
 
 env:
-  SHARDS_PR: 3
-  SHARDS_FULL: 2
+  SHARDS_PR: 2
+  SHARDS_FULL: 1
 
 jobs:
   changes:
@@ -185,8 +188,8 @@ jobs:
 
       # Build the test image (tests/build) through the Actions cache instead of
       # running apt-get in every shard; docker compose then uses the loaded
-      # tests-postgres image as is. Only the first shard (with the default
-      # settings) writes the cache.
+      # tests-postgres:<version> image as is. Only the first shard (with the
+      # default settings) writes the cache.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
@@ -195,7 +198,7 @@ jobs:
         with:
           context: tests/build
           build-args: PGVERSION=${{ matrix.pgversion }}
-          tags: tests-postgres:latest
+          tags: tests-postgres:${{ matrix.pgversion }}
           load: true
           cache-from: type=gha,scope=pg${{ matrix.pgversion }}
           cache-to: ${{ matrix.shard == 1 && !matrix.old_defaults && format('type=gha,mode=max,scope=pg{0}', matrix.pgversion) || '' }}

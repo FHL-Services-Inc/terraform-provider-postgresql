@@ -11,6 +11,10 @@ import (
 	"github.com/lib/pq"
 )
 
+// The acceptance tests in this file don't call t.Parallel: logical replication
+// workers and slots are limited server-wide (max_logical_replication_workers,
+// max_replication_slots).
+
 func testAccCheckPostgresqlSubscriptionDestroy(s *terraform.State) error {
 	client := testAccProvider.Meta().(*Client)
 
@@ -67,9 +71,9 @@ func checkSubscriptionExists(txn *sql.Tx, subName string) (bool, error) {
 	return true, nil
 }
 
-func checkSubscriptionStreams(txn *sql.Tx, subName string) (bool, error) {
+func checkSubscriptionStreams(db QueryAble, subName string) (bool, error) {
 	var _rez bool
-	err := txn.QueryRow("SELECT TRUE from pg_catalog.pg_stat_replication WHERE application_name=$1 and state='streaming'", subName).Scan(&_rez)
+	err := db.QueryRow("SELECT TRUE from pg_catalog.pg_stat_replication WHERE application_name=$1 and state='streaming'", subName).Scan(&_rez)
 
 	switch {
 	case err == sql.ErrNoRows:
@@ -120,15 +124,30 @@ func testAccCheckPostgresqlSubscriptionExists(n string) resource.TestCheckFunc {
 			return fmt.Errorf("Subscription not found")
 		}
 
-		streams, err := checkSubscriptionStreams(txn, subName)
+		// The launcher starts the apply worker of a new subscription in the
+		// background, and before PostgreSQL 16 no sooner than
+		// wal_retrieve_retry_interval (5 s) after it started the previous one,
+		// e.g. for the subscription of the previous test. Each query runs in
+		// a transaction of its own, so pg_stat_replication is read anew.
+		db, err := initConnection(client, databaseName)
 		if err != nil {
-			return fmt.Errorf("error checking subscription %s", err)
+			return err
 		}
-		if !streams {
-			return fmt.Errorf("Subscription not streaming")
+		const timeout = 30 * time.Second
+		deadline := time.Now().Add(timeout)
+		for {
+			streams, err := checkSubscriptionStreams(db, subName)
+			if err != nil {
+				return fmt.Errorf("error checking subscription %s", err)
+			}
+			if streams {
+				return nil
+			}
+			if time.Now().After(deadline) {
+				return fmt.Errorf("Subscription not streaming after %s", timeout)
+			}
+			time.Sleep(200 * time.Millisecond)
 		}
-
-		return nil
 	}
 }
 
@@ -145,9 +164,41 @@ func getConnInfo(t *testing.T, dbName string) string {
 	)
 }
 
-// The database seems to take a few second to cleanup everything
-func coolDown() {
-	time.Sleep(5 * time.Second)
+// coolDown waits until the replication of a dropped subscription is gone: its
+// walsender on the publisher, its workers on the subscriber and any slot left
+// in either database. Those stop shortly after DROP SUBSCRIPTION returns and
+// would keep the test databases from being dropped.
+func coolDown(t *testing.T, dbNames ...string) {
+	t.Helper()
+
+	config := getTestConfig(t)
+	db, err := sql.Open("postgres", config.connStr("postgres"))
+	if err != nil {
+		t.Fatalf("could not create connection pool: %v", err)
+	}
+	defer closeDB(t, db)
+
+	const timeout = 30 * time.Second
+	deadline := time.Now().Add(timeout)
+	for {
+		var left int
+		if err := db.QueryRow(`
+SELECT (SELECT count(*) FROM pg_stat_activity
+         WHERE datname = ANY($1)
+           AND (backend_type = 'walsender' OR backend_type LIKE 'logical replication%')) +
+       (SELECT count(*) FROM pg_replication_slots WHERE database = ANY($1))`,
+			pq.Array(dbNames),
+		).Scan(&left); err != nil {
+			t.Fatalf("could not check the replication of %v: %v", dbNames, err)
+		}
+		if left == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("replication of %v still running after %s", dbNames, timeout)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 func TestAccPostgresqlSubscription_Basic(t *testing.T) {
@@ -193,8 +244,8 @@ func TestAccPostgresqlSubscription_Basic(t *testing.T) {
 			testAccPreCheck(t)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSubscriptionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSubscriptionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlSubscriptionDatabaseConfig,
@@ -230,7 +281,7 @@ func TestAccPostgresqlSubscription_Basic(t *testing.T) {
 		},
 	},
 	)
-	coolDown()
+	coolDown(t, dbNamePub, dbNameSub)
 }
 
 // testAccDropSubscription drops a subscription out-of-band, without touching
@@ -294,8 +345,8 @@ func TestAccPostgresqlSubscription_Disappears(t *testing.T) {
 			testAccPreCheck(t)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSubscriptionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSubscriptionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -307,7 +358,7 @@ func TestAccPostgresqlSubscription_Disappears(t *testing.T) {
 			},
 		},
 	})
-	coolDown()
+	coolDown(t, dbNamePub, dbNameSub)
 }
 
 func TestAccPostgresqlSubscription_CustomSlotName(t *testing.T) {
@@ -352,8 +403,8 @@ func TestAccPostgresqlSubscription_CustomSlotName(t *testing.T) {
 			testAccPreCheck(t)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSubscriptionDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSubscriptionDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlSubscriptionDatabaseConfig,
@@ -393,5 +444,5 @@ func TestAccPostgresqlSubscription_CustomSlotName(t *testing.T) {
 		},
 	},
 	)
-	coolDown()
+	coolDown(t, dbNamePub, dbNameSub)
 }

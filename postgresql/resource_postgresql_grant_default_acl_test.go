@@ -114,6 +114,7 @@ func tablePrivilegesForTest(t *testing.T, db *sql.DB, role string, relkinds []st
 // functions, CONNECT/TEMPORARY for PUBLIC on databases, everything for the
 // owner, nothing for anybody else.
 func TestAccPostgresqlGrantReadDefaultACL(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -211,6 +212,7 @@ func TestAccPostgresqlGrantReadDefaultACL(t *testing.T) {
 // grant does not drift when the function is recreated, and a config revoking
 // it from PUBLIC does.
 func TestAccPostgresqlGrantPublicFunctionDefaultACL(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -259,7 +261,7 @@ resource "postgresql_grant" "public_revoked" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: tfConfig},
 			{
@@ -289,6 +291,7 @@ resource "postgresql_grant" "public_revoked" {
 // each schema. PUBLIC may execute it by default, so the EXECUTE grant must not
 // drift and the "revoke from PUBLIC" grant must.
 func TestAccPostgresqlGrantPublicWholeSchemaDefaultACL(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -328,7 +331,7 @@ resource "postgresql_grant" "public_none" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: tfConfig},
 			{
