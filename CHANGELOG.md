@@ -11,6 +11,13 @@ Releases up to v1.27.0 were made upstream; see the
 
 ## [Unreleased]
 
+### Added
+
+- New resource `postgresql_role_setting` manages one configuration parameter of
+  a role, for the whole role or in one database (`ALTER ROLE ... [IN DATABASE
+  ...] SET`), e.g. `work_mem` or `pgaudit.log`. It can be imported by
+  `<role>|<database>|<parameter>` (#242).
+
 ### Changed
 
 - **Docs**: the README links to this fork's page on the Terraform Registry

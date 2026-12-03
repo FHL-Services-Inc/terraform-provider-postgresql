@@ -18,6 +18,13 @@ BEGIN;
     -- (TestAccPostgresqlUserMapping_NonSuperuser), as on RDS.
     CREATE EXTENSION IF NOT EXISTS postgres_fdw;
     GRANT USAGE ON FOREIGN DATA WRAPPER postgres_fdw TO rds;
+    DO \$\$
+    BEGIN
+        IF current_setting('server_version_num')::int >= 150000 THEN
+            EXECUTE 'GRANT SET ON PARAMETER pgaudit.log TO rds';
+        END IF;
+    END
+    \$\$;
 COMMIT;
 EOS
 
