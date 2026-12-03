@@ -76,7 +76,7 @@ Releases up to v1.27.0 were made upstream; see the
   sleeping 5 s (#244).
 - The acceptance jobs compile the tests in the background while the test
   image builds, and the test image keeps only the `dummy_seclabel` library
-  on top of the stock `postgres` image (~0.6 GB instead of ~2 GB).
+  on top of the stock `postgres` image (~0.6 GB instead of ~2 GB) (#245).
 
 ## [1.29.1] - 2026-11-24
 
