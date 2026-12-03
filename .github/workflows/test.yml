@@ -172,19 +172,19 @@ jobs:
         with:
           go-version-file: .go-version
 
+      # Compile the tests in the background while the steps below set up
+      # Terraform and build the test image: a process started in a step keeps
+      # running until the job ends. `select tests` waits for it.
+      - name: compile tests (in the background)
+        run: |
+          echo "TEST_BINARY=$RUNNER_TEMP/postgresql.test" >> "$GITHUB_ENV"
+          nohup sh -c 'go test -c -o "$RUNNER_TEMP/postgresql.test" ./postgresql >"$RUNNER_TEMP/compile.log" 2>&1; echo $? >"$RUNNER_TEMP/compile.rc"' >/dev/null 2>&1 &
+
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: '1.15.4'
           terraform_wrapper: false
-
-      - name: select tests
-        env:
-          SHARD: ${{ matrix.shard }}
-          SHARD_TOTAL: ${{ needs.changes.outputs.shard_total }}
-        run: |
-          scripts/test-shard.sh tests "$((SHARD - 1))" "$SHARD_TOTAL"
-          echo "TEST_RUN=$(scripts/test-shard.sh regex "$((SHARD - 1))" "$SHARD_TOTAL")" >> "$GITHUB_ENV"
 
       # Build the test image (tests/build) through the Actions cache instead of
       # running apt-get in every shard; docker compose then uses the loaded
@@ -202,6 +202,25 @@ jobs:
           load: true
           cache-from: type=gha,scope=pg${{ matrix.pgversion }}
           cache-to: ${{ matrix.shard == 1 && !matrix.old_defaults && format('type=gha,mode=max,scope=pg{0}', matrix.pgversion) || '' }}
+
+      - name: select tests
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARD_TOTAL: ${{ needs.changes.outputs.shard_total }}
+        run: |
+          start=$SECONDS
+          while [ ! -f "$RUNNER_TEMP/compile.rc" ]; do
+            if ((SECONDS - start > 600)); then
+              echo "::error::the tests did not compile within 10 minutes"
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "waited $((SECONDS - start)) s for the compile"
+          cat "$RUNNER_TEMP/compile.log"
+          [ "$(cat "$RUNNER_TEMP/compile.rc")" = 0 ] || exit 1
+          scripts/test-shard.sh tests "$((SHARD - 1))" "$SHARD_TOTAL"
+          echo "TEST_RUN=$(scripts/test-shard.sh regex "$((SHARD - 1))" "$SHARD_TOTAL")" >> "$GITHUB_ENV"
 
       - name: testacc
         run: make testacc

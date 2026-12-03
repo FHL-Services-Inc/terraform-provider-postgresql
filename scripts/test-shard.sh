@@ -20,6 +20,9 @@
 # when a shard's regex does not select exactly the tests assigned to it
 # (checked with `go test -list`, which matches names the same way as `-run`).
 #
+# TEST_BINARY, if set, is a test binary of $PKG (`go test -c`) to list the
+# tests with, instead of compiling them.
+#
 # To refresh the durations from a CI run (any `go test -v` output works):
 #   gh run view <run id> --log > run.log
 #   scripts/test-shard.sh durations run.log > tests/acc_durations.tsv
@@ -31,7 +34,11 @@ export LC_ALL=C
 
 list_matching() {
 	# Only top-level Test/Fuzz/Example functions are selected by -run.
-	go test -list "$1" "$PKG" | grep -E '^(Test|Fuzz|Example)' | sort
+	if [[ -n "${TEST_BINARY:-}" ]]; then
+		"$TEST_BINARY" -test.list "$1"
+	else
+		go test -list "$1" "$PKG"
+	fi | grep -E '^(Test|Fuzz|Example)' | sort
 }
 
 all_tests() {
