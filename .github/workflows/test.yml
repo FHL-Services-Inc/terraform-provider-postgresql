@@ -1,8 +1,9 @@
 name: test
 
-# Pull requests test PG 12, 16 and 18 (16 changed role membership semantics:
-# grantor identity, CREATEROLE). Pushes to main, the nightly schedule, manual
-# runs and PRs labelled `full-matrix` (see test-full-matrix.yml) test 12-18.
+# Pull requests test PG 12, 16, 18 and 19 (16 changed role membership
+# semantics: grantor identity, CREATEROLE). Pushes to main, the nightly
+# schedule, manual runs and PRs labelled `full-matrix` (see
+# test-full-matrix.yml) test 12-19.
 #
 # The acceptance suite of each version is split into shards by
 # scripts/test-shard.sh: SHARDS_PR on the PR subset (fast feedback), and
@@ -92,10 +93,10 @@ jobs:
           fi
 
           if [ "$EVENT" != pull_request ] || [ "$FULL_INPUT" = true ] || [ "$FULL_LABEL" = true ]; then
-            versions='[18, 17, 16, 15, 14, 13, 12]'
+            versions='[19, 18, 17, 16, 15, 14, 13, 12]'
             n=$SHARDS_FULL
           else
-            versions='[18, 16, 12]'
+            versions='[19, 18, 16, 12]'
             n=$SHARDS_PR
           fi
           shards=$(jq -cn --argjson n "$n" '[range(1; $n + 1)]')
