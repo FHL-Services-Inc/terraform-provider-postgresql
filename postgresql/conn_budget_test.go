@@ -15,6 +15,9 @@ import (
 	"github.com/lib/pq"
 )
 
+// The acceptance tests in this file don't call t.Parallel: they count the
+// connections the provider opens and change the environment (t.Setenv).
+
 // countingConnector is a fake driver.Connector that tracks how many physical
 // connections are open at once and which driver methods were called.
 type countingConnector struct {

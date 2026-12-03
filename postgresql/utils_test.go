@@ -28,8 +28,9 @@ func closeDB(t *testing.T, db *sql.DB) {
 
 // Can be used in a PreCheck function to disable test based on feature.
 func testCheckCompatibleVersion(t *testing.T, feature featureName) {
-	client := testAccProvider.Meta().(*Client)
-	db, err := client.Connect()
+	// Often the first connection of a test: it uses the environment as the
+	// test left it, as the provider under test does (see testAccEnvClient).
+	db, err := testAccEnvClient(t).Connect()
 	if err != nil {
 		t.Fatalf("could connect to database: %v", err)
 	}
@@ -166,7 +167,7 @@ func getTestDBNames(dbSuffix string) (dbName string, roleName string) {
 func setupTestDatabase(t *testing.T, createDB, createRole bool) (string, func()) {
 	config := getTestConfig(t)
 
-	suffix := strconv.Itoa(int(time.Now().UnixNano()))
+	suffix := testUniqueSuffix()
 
 	dbName, roleName := getTestDBNames(suffix)
 
@@ -542,12 +543,13 @@ func testCheckCanSetSecurityLabel(t *testing.T) {
 
 // dropTestDatabase must drop a database while a session it may not terminate
 // is connected to it: an autovacuum worker in the rds profile in CI, here the
-// session of another role.
+// session of another role. Not parallel: the drop waits for sessions, and
+// parallel tests would slow it past the server's timeout.
 func TestAccDropTestDatabaseWithForeignSession(t *testing.T) {
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
-	dbName, roleName := getTestDBNames(strconv.Itoa(int(time.Now().UnixNano())))
+	dbName, roleName := getTestDBNames(testUniqueSuffix())
 	dbExecute(t, config.connStr("postgres"), fmt.Sprintf(
 		"CREATE ROLE %s LOGIN PASSWORD '%s'", roleName, testRolePassword))
 	defer dbExecute(t, config.connStr("postgres"), fmt.Sprintf("DROP ROLE IF EXISTS %s", roleName))

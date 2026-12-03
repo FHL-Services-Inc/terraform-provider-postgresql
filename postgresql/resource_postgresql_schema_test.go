@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccPostgresqlSchema_Basic(t *testing.T) {
+	t.Parallel()
 	roleWithoutGrant := testUniqueName("role_all_without_grant")
 	roleWithGrant := testUniqueName("role_all_with_grant")
 	schemaFoo := testUniqueName("foo")
@@ -18,9 +19,9 @@ func TestAccPostgresqlSchema_Basic(t *testing.T) {
 	schemaBaz := testUniqueName("baz")
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSchemaDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSchemaDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlSchemaConfig(roleWithoutGrant, roleWithGrant, schemaFoo, schemaBar, schemaBaz),
@@ -66,6 +67,7 @@ func TestAccPostgresqlSchema_Basic(t *testing.T) {
 }
 
 func TestAccPostgresqlSchema_AddPolicy(t *testing.T) {
+	t.Parallel()
 	n := schemaPolicyNames{
 		schema:    testUniqueName("test4"),
 		stay:      testUniqueName("all_without_grant_stay"),
@@ -84,8 +86,8 @@ func TestAccPostgresqlSchema_AddPolicy(t *testing.T) {
 			// because non-superuser fails to drop a role
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSchemaDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSchemaDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlSchemaGrant1(n),
@@ -232,6 +234,7 @@ func TestAccPostgresqlSchema_AddPolicy(t *testing.T) {
 }
 
 func TestAccPostgresqlSchema_Database(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -247,9 +250,9 @@ func TestAccPostgresqlSchema_Database(t *testing.T) {
 	`, dbName)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSchemaDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSchemaDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlSchemaDatabaseConfig,
@@ -266,6 +269,7 @@ func TestAccPostgresqlSchema_Database(t *testing.T) {
 }
 
 func TestAccPostgresqlSchema_DropCascade(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -281,9 +285,9 @@ resource "postgresql_schema" "test_cascade" {
 }
 `, dbName)
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSchemaDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSchemaDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlSchemaConfig,
@@ -300,6 +304,7 @@ resource "postgresql_schema" "test_cascade" {
 }
 
 func TestAccPostgresqlSchema_AlreadyExists(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -317,9 +322,9 @@ resource "postgresql_schema" "public" {
 }
 `, dbName, roleName)
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSchemaDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSchemaDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlSchemaConfig,
@@ -335,6 +340,7 @@ resource "postgresql_schema" "public" {
 // Changing the owner (alone or with the name) must work for a non-superuser
 // provider user too: it has to take the old and the new owner temporarily.
 func TestAccPostgresqlSchema_ChangeOwner(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -364,9 +370,9 @@ resource "postgresql_schema" "test" {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSchemaDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSchemaDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config("app", roleA),
@@ -391,6 +397,7 @@ resource "postgresql_schema" "test" {
 // apply: the role is dropped first and its schema reassigned to the provider
 // user, so the owner change must not rely on the old owner from the state.
 func TestAccPostgresqlSchema_ChangeOwnerDroppedRole(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -420,9 +427,9 @@ resource "postgresql_schema" "test" {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSchemaDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSchemaDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config(true),
@@ -439,6 +446,7 @@ resource "postgresql_schema" "test" {
 // pg_database_owner cannot have explicit members: the provider user has to
 // take the database owner instead, on create, update and delete.
 func TestAccPostgresqlSchema_DatabaseOwnerRole(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -489,8 +497,8 @@ resource "postgresql_schema" "test" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featureDatabaseOwnerRole)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSchemaDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSchemaDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config("pg_database_owner", ""),
@@ -863,6 +871,7 @@ resource "postgresql_schema" "test4" {
 // into Read, which connects to the target database and therefore has to treat a
 // missing database as "resource gone" rather than an error.
 func TestAccPostgresqlSchema_DatabaseDropped(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -882,8 +891,8 @@ resource "postgresql_schema" "test" {
 			testAccPreCheck(t)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSchemaDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSchemaDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -931,6 +940,7 @@ func testCheckSchemaPrivilege(database, role, schemaName, privilege string, want
 // changing a policy held WITH GRANT OPTION revokes the privilege itself, not
 // only the grant option (#184).
 func TestAccPostgresqlSchema_RevokePolicyWithGrantOption(t *testing.T) {
+	t.Parallel()
 	schemaName := testUniqueName("revoke_grant_option")
 	dropped := testUniqueName("revoke_go_dropped")
 	added := testUniqueName("revoke_go_added")
@@ -991,9 +1001,9 @@ resource "postgresql_schema" "test" {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlSchemaDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlSchemaDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config(false),
@@ -1025,6 +1035,7 @@ resource "postgresql_schema" "test" {
 // state, the next Read would look the schema up by it and take over the
 // schema that already has that name (destroy would then drop it).
 func TestAccPostgresqlSchema_FailedRenameKeepsOldState(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -1041,8 +1052,8 @@ resource "postgresql_schema" "test" {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:  func() { testAccPreCheck(t) },
-		Providers: testAccProviders,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
 		CheckDestroy: resource.ComposeTestCheckFunc(
 			testAccCheckPostgresqlSchemaDestroy,
 			testAccCheckSchemaExistsInDB(dbName, "legacy"),

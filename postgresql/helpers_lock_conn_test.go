@@ -6,6 +6,9 @@ import (
 	"testing"
 )
 
+// The acceptance tests in this file don't call t.Parallel: they wait for locks
+// with lock_timeout, which a loaded server makes flaky.
+
 // TestAccLockRoleConn checks that the session-level role lock taken by
 // lockRoleConn conflicts with the transaction-level one taken by pgLockRole,
 // and that release leaves a clean session behind when the connection is kept

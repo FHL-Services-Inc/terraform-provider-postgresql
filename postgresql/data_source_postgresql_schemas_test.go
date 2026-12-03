@@ -8,6 +8,7 @@ import (
 )
 
 func TestAccPostgresqlDataSourceSchemas(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	// Create the database outside of resource.Test
@@ -27,8 +28,8 @@ func TestAccPostgresqlDataSourceSchemas(t *testing.T) {
 	testAccPostgresqlDataSourceSchemasDatabaseConfig := generateDataSourceSchemasConfig(dbName)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:  func() { testAccPreCheck(t) },
-		Providers: testAccProviders,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlDataSourceSchemasDatabaseConfig,

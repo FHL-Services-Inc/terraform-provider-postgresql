@@ -114,6 +114,7 @@ WHERE mr.rolname = $1 AND gr.rolname = $2`, member, group).Scan(&admin)
 // checks that only the added/removed memberships change: a kept membership
 // keeps the ADMIN OPTION it was given outside of postgresql_role.
 func TestAccPostgresqlRole_RolesIncremental(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, false, false)
@@ -147,7 +148,7 @@ resource "postgresql_role" "member" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: tfConfig("postgresql_role.a.name, postgresql_role.b.name"),
@@ -183,6 +184,7 @@ resource "postgresql_role" "member" {
 // update that only changes the password must not touch the memberships, so
 // an ADMIN OPTION given outside of postgresql_role survives it.
 func TestAccPostgresqlRole_PasswordUpdateKeepsRoles(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, false, false)
@@ -215,7 +217,7 @@ resource "postgresql_role" "member" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: tfConfig("pw1"),
@@ -245,6 +247,7 @@ resource "postgresql_role" "member" {
 // survive whichever runs first. postgresql_role.roles stays authoritative, so
 // the next plan wants to remove it from the role: that plan is expected.
 func TestAccPostgresqlRole_RolesChangeKeepsGrantRole(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, false, false)
@@ -294,7 +297,7 @@ resource "postgresql_grant_role" "d" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: tfConfig("postgresql_role.a.name", false, false),
@@ -325,6 +328,7 @@ resource "postgresql_grant_role" "d" {
 // destroys that role in the same apply. DROP ROLE takes the membership with
 // it, so the update must not try to REVOKE a role that no longer exists.
 func TestAccPostgresqlRole_RolesRemoveDroppedRole(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, false, false)
@@ -362,7 +366,7 @@ resource "postgresql_role" "member" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: withGone,

@@ -14,6 +14,7 @@ import (
 )
 
 func TestAccPostgresqlDefaultPrivileges(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	// We have to create the database outside of resource.Test
@@ -48,7 +49,7 @@ resource "postgresql_default_privileges" "test_ro" {
 					testAccPreCheck(t)
 					testCheckCompatibleVersion(t, featurePrivileges)
 				},
-				Providers: testAccProviders,
+				ProviderFactories: testAccProviderFactories,
 				Steps: []resource.TestStep{
 					{
 						Config: fmt.Sprintf(tfConfig, `[]`),
@@ -128,6 +129,7 @@ resource "postgresql_default_privileges" "test_ro" {
 // Test the case where we need to grant the owner to the connected user.
 // The owner should be revoked
 func TestAccPostgresqlDefaultPrivileges_GrantOwner(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	// We have to create the database outside of resource.Test
@@ -171,7 +173,7 @@ resource "postgresql_default_privileges" "test_ro" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: stateConfig,
@@ -200,6 +202,7 @@ resource "postgresql_default_privileges" "test_ro" {
 // Test the case where we define default privileges without specifying a schema. These
 // privileges should apply to newly created resources for the named role in all schema.
 func TestAccPostgresqlDefaultPrivileges_NoSchema(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	// We have to create the database outside of resource.Test
@@ -232,7 +235,7 @@ resource "postgresql_default_privileges" "test_ro" {
 					testAccPreCheck(t)
 					testCheckCompatibleVersion(t, featurePrivileges)
 				},
-				Providers: testAccProviders,
+				ProviderFactories: testAccProviderFactories,
 				Steps: []resource.TestStep{
 					{
 						Config: fmt.Sprintf(tfConfig, `["SELECT"]`),
@@ -276,6 +279,7 @@ resource "postgresql_default_privileges" "test_ro" {
 
 // Test defaults privileges on schemas
 func TestAccPostgresqlDefaultPrivilegesOnSchemas(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	// We have to create the database outside of resource.Test
@@ -309,7 +313,7 @@ resource "postgresql_default_privileges" "test_ro" {
 					testCheckCompatibleVersion(t, featurePrivileges)
 					testCheckCompatibleVersion(t, featurePrivilegesOnSchemas)
 				},
-				Providers: testAccProviders,
+				ProviderFactories: testAccProviderFactories,
 				Steps: []resource.TestStep{
 					{
 						Config: fmt.Sprintf(tfConfig, `[]`),
@@ -354,6 +358,7 @@ resource "postgresql_default_privileges" "test_ro" {
 }
 
 func TestAccPostgresqlDefaultPrivileges_Routines(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -378,7 +383,7 @@ resource "postgresql_default_privileges" "test" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: resourceConfig,
@@ -419,6 +424,7 @@ resource "postgresql_default_privileges" "test" {
 // non-superuser can only do up to PostgreSQL 15 (since 16 it needs ADMIN on
 // itself), so the rds profile skips this test on 16+.
 func TestAccPostgresqlDefaultPrivileges_ReverseMembershipManyDatabases(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 	testAccPreCheck(t)
 
@@ -489,8 +495,8 @@ resource "postgresql_default_privileges" "sequences" {
 	)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:  func() { testCheckCompatibleVersion(t, featurePrivileges) },
-		Providers: testAccProviders,
+		PreCheck:          func() { testCheckCompatibleVersion(t, featurePrivileges) },
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: tfConfig(`["SELECT"]`, `["SELECT"]`),
@@ -515,7 +521,8 @@ resource "postgresql_default_privileges" "sequences" {
 // owner itself, EXECUTE on functions and USAGE on types for PUBLIC. PostgreSQL
 // stores no pg_default_acl row for such an entry, so the Read must take the
 // missing row as acldefault instead of "resource gone" (#117), directly and
-// with catalog_snapshot.
+// with catalog_snapshot. Not parallel: it sets PGCATALOGSNAPSHOT (t.Setenv),
+// swaps dbRegistry and counts the catalog snapshots built.
 func TestAccPostgresqlDefaultPrivileges_BuiltinDefaults(t *testing.T) {
 	skipIfNotAcc(t)
 
@@ -605,7 +612,7 @@ resource "postgresql_default_privileges" "public_types" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivilegesOnSchemas)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		// Destroy gives the built-in defaults back, so no entry is left
 		// (#182).
 		CheckDestroy: testCheckDefaultACLCount(t, dbName, ownerName, 0),
@@ -655,6 +662,7 @@ resource "postgresql_default_privileges" "public_types" {
 // can be dropped (#182). An entry that also holds another role's privileges
 // stays, but with the owner's built-in privileges back in it.
 func TestAccPostgresqlDefaultPrivileges_DestroyRestoresBuiltin(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -722,7 +730,7 @@ resource "postgresql_default_privileges" "public_types" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivilegesOnSchemas)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		// After the last destroy no entry is left, and the owner can be
 		// dropped while the database still exists.
 		CheckDestroy: resource.ComposeTestCheckFunc(

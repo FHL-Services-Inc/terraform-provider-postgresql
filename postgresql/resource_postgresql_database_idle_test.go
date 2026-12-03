@@ -15,12 +15,9 @@ import (
 // provider keeps idle connections to the databases it touched. Each test sets
 // a connect_timeout no other test uses: dbRegistry is process-wide and keyed by
 // DSN only, so a pool opened earlier with other settings would be reused.
-
-func idleProviderFactories() map[string]func() (*schema.Provider, error) {
-	return map[string]func() (*schema.Provider, error){
-		"postgresql": func() (*schema.Provider, error) { return testAccProvider, nil },
-	}
-}
+//
+// They don't call t.Parallel: they look at the pools in dbRegistry and at the
+// idle connections the provider keeps.
 
 // TestAccPostgresqlDatabase_RenameWithIdleConnections renames a database the
 // provider holds idle pooled connections to. ALTER DATABASE ... RENAME fails
@@ -52,28 +49,29 @@ resource "postgresql_schema" "schema" {
 }
 `
 
+	provider := Provider()
 	resource.Test(t, resource.TestCase{
 		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: idleProviderFactories(),
+		ProviderFactories: testAccProviderFactoriesFor(provider),
 		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				// The schema makes the provider open a pool to the database.
 				Config: withSchema,
-				Check:  testAccCheckDBConnectionRegistered(oldName, true),
+				Check:  testAccCheckDBConnectionRegistered(provider, oldName, true),
 			},
 			{
 				// Removing the schema still refreshes it first, so the pool to
 				// the database holds idle connections after this step.
 				Config: dbOnly(oldName),
-				Check:  testAccCheckDBConnectionRegistered(oldName, true),
+				Check:  testAccCheckDBConnectionRegistered(provider, oldName, true),
 			},
 			{
 				Config: dbOnly(newName),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckPostgresqlDatabaseExists("postgresql_database.db"),
 					resource.TestCheckResourceAttr("postgresql_database.db", "name", newName),
-					testAccCheckDBConnectionRegistered(oldName, false),
+					testAccCheckDBConnectionRegistered(provider, oldName, false),
 				),
 			},
 		},
@@ -114,14 +112,15 @@ resource "postgresql_database" "dst" {
 }
 `, dstName)
 
+	provider := Provider()
 	resource.Test(t, resource.TestCase{
 		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: idleProviderFactories(),
+		ProviderFactories: testAccProviderFactoriesFor(provider),
 		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: src,
-				Check:  testAccCheckDBConnectionRegistered(srcName, true),
+				Check:  testAccCheckDBConnectionRegistered(provider, srcName, true),
 			},
 			{
 				// The refresh of the schema leaves idle connections to src.

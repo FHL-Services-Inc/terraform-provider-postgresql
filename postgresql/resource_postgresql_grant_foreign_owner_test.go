@@ -189,6 +189,7 @@ resource "postgresql_grant" "schema_table" {
 // but it holds the privileges WITH GRANT OPTION, so it grants (and revokes)
 // them directly (#132). Up to 15 it still goes through the membership.
 func TestAccPostgresqlGrant_ForeignOwnerGrantOption(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	f, teardown := setupForeignOwnerFixture(t, true)
@@ -199,7 +200,7 @@ func TestAccPostgresqlGrant_ForeignOwnerGrantOption(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: f.tfConfig(),
@@ -240,6 +241,7 @@ func TestAccPostgresqlGrant_ForeignOwnerGrantOption(t *testing.T) {
 // the owner nor GRANT OPTION on the objects, the error says why and what to
 // do instead of "permission denied to grant role" (#132).
 func TestAccPostgresqlGrant_ForeignOwnerNoGrantOption(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 	skipIfSuperuserProvider(t)
 
@@ -252,7 +254,7 @@ func TestAccPostgresqlGrant_ForeignOwnerNoGrantOption(t *testing.T) {
 			testCheckCompatibleVersion(t, featurePrivileges)
 			skipBeforePG16(t)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config:      f.tfConfig(),
@@ -266,6 +268,7 @@ func TestAccPostgresqlGrant_ForeignOwnerNoGrantOption(t *testing.T) {
 // a member of the provider user through another role (#133), so the provider
 // cannot become a member of the owner (circular membership).
 func TestAccPostgresqlGrant_IndirectReverseMembership(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 	skipIfSuperuserProvider(t)
 
@@ -352,8 +355,8 @@ resource "postgresql_grant" "test" {
 					testAccPreCheck(t)
 					testCheckCompatibleVersion(t, featurePrivileges)
 				},
-				Providers: testAccProviders,
-				Steps:     steps,
+				ProviderFactories: testAccProviderFactories,
+				Steps:             steps,
 			})
 		})
 	}

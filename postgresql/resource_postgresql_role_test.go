@@ -17,6 +17,7 @@ import (
 )
 
 func TestAccPostgresqlRole_Basic(t *testing.T) {
+	t.Parallel()
 	myrole2 := testUniqueName("myrole2")
 	roleDefault := testUniqueName("role_default")
 	roleWithCreateDatabase := testUniqueName("role_with_create_database")
@@ -29,8 +30,8 @@ func TestAccPostgresqlRole_Basic(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlRoleConfig(myrole2, roleSimple, roleDefault, roleWithCreateDatabase, subRole, roleWithSearchPath),
@@ -76,6 +77,7 @@ func TestAccPostgresqlRole_Basic(t *testing.T) {
 
 // Test creating a superuser role.
 func TestAccPostgresqlRole_Superuser(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("role_with_superuser")
 
 	roleConfig := fmt.Sprintf(`
@@ -93,8 +95,8 @@ resource "postgresql_role" "role_with_superuser" {
 			// Need to a be a superuser to create a superuser
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: roleConfig,
@@ -108,6 +110,7 @@ resource "postgresql_role" "role_with_superuser" {
 }
 
 func TestAccPostgresqlRole_Update(t *testing.T) {
+	t.Parallel()
 	updateRole := testUniqueName("update_role")
 	updateRole2 := testUniqueName("update_role2")
 	groupRole := testUniqueName("group_role")
@@ -143,8 +146,8 @@ resource "postgresql_role" "update_role" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: configCreate,
@@ -210,6 +213,7 @@ resource "postgresql_role" "update_role" {
 // There were a bug on RDS like setup (with a non-superuser postgres role)
 // where it couldn't delete the role in this case.
 func TestAccPostgresqlRole_AdminGranted(t *testing.T) {
+	t.Parallel()
 	admin := os.Getenv("PGUSER")
 	if admin == "" {
 		admin = "postgres"
@@ -239,8 +243,8 @@ resource "postgresql_role" "test_role" {
 				t.Skipf("Skip extension tests for Postgres %s", db.version)
 			}
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: roleConfig,
@@ -471,6 +475,7 @@ resource "postgresql_role" "role_with_search_path" {
 }
 
 func TestAccPostgresqlRole_WriteOnlyPassword_Basic(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("wo_pwd_role")
 
 	resource.Test(t, resource.TestCase{
@@ -478,8 +483,8 @@ func TestAccPostgresqlRole_WriteOnlyPassword_Basic(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -502,6 +507,7 @@ resource "postgresql_role" "wo_pwd_role" {
 }
 
 func TestAccPostgresqlRole_WriteOnlyPassword_Switch(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("switch_role")
 
 	configPassword := fmt.Sprintf(`
@@ -535,9 +541,9 @@ resource "postgresql_role" "switch_role" {
 }`, roleName)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: configPassword,
@@ -571,6 +577,7 @@ resource "postgresql_role" "switch_role" {
 }
 
 func TestAccPostgresqlRole_WriteOnlyPassword_WithVersioning(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("switch_role")
 
 	configWOv1 := fmt.Sprintf(`
@@ -598,9 +605,9 @@ resource "postgresql_role" "switch_role" {
 }`, roleName)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: configWOv1,
@@ -632,6 +639,7 @@ resource "postgresql_role" "switch_role" {
 // Passwords containing backslashes and single quotes must be stored exactly as
 // configured, both on CREATE ROLE and on ALTER ROLE ... PASSWORD.
 func TestAccPostgresqlRole_PasswordWithBackslashAndQuote(t *testing.T) {
+	t.Parallel()
 	const (
 		createPassword = `pa'ss\word`
 		updatePassword = `n\\ew'pa''ss\`
@@ -651,8 +659,8 @@ resource "postgresql_role" "quoted_pwd_role" {
 		PreCheck: func() {
 			testAccPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config(createPassword),
@@ -690,6 +698,7 @@ func TestRolePasswordClause(t *testing.T) {
 // The literal built for a password must evaluate back to the configured value
 // whatever standard_conforming_strings is set to on the server.
 func TestAccRolePasswordClauseStandardConformingStrings(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -734,6 +743,7 @@ func TestAccRolePasswordClauseStandardConformingStrings(t *testing.T) {
 // with a unit outside Terraform (e.g. '12s') must still be readable, and the
 // value must compare equal to the same duration in milliseconds.
 func TestAccPostgresqlRole_TimeoutsWithUnits(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("role_timeout_units")
 	config := fmt.Sprintf(`
 resource "postgresql_role" "role" {
@@ -747,8 +757,8 @@ resource "postgresql_role" "role" {
 		PreCheck: func() {
 			testAccPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -783,6 +793,7 @@ resource "postgresql_role" "role" {
 // removing it must reset the setting (issue #134). Both changes have to show
 // up in the plan of an existing role.
 func TestAccPostgresqlRole_TimeoutZero(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -830,9 +841,9 @@ resource "postgresql_role" "role" {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config(""),
@@ -879,6 +890,7 @@ resource "postgresql_role" "role" {
 // can't be read back from the server, so if it ended up in state the next
 // apply would see no change and never set it.
 func TestAccPostgresqlRole_FailedUpdateKeepsOldState(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("role_failed_update")
 	config := func(password, roles string) string {
 		return fmt.Sprintf(`
@@ -895,8 +907,8 @@ resource "postgresql_role" "role" {
 		PreCheck: func() {
 			testAccPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config("old_pw", ""),
@@ -923,6 +935,7 @@ resource "postgresql_role" "role" {
 // looks the role up by the ID: with the new name, which was rolled back, the
 // next refresh would drop the role from state and leave it unmanaged.
 func TestAccPostgresqlRole_FailedRenameKeepsOldState(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("role_failed_rename")
 	newRoleName := testUniqueName("role_failed_rename_new")
 	config := func(name, roles string) string {
@@ -938,8 +951,8 @@ resource "postgresql_role" "role" {
 		PreCheck: func() {
 			testAccPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config(roleName, ""),

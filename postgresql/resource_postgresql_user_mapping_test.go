@@ -11,6 +11,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
+// The acceptance tests in this file don't call t.Parallel: they create and drop
+// postgres_fdw in the postgres database, which other tests share.
+
 func TestAccPostgresqlUserMapping_Basic(t *testing.T) {
 	serverName := testUniqueName("myserver_postgres")
 	remoteRole := testUniqueName("remote")
@@ -23,8 +26,8 @@ func TestAccPostgresqlUserMapping_Basic(t *testing.T) {
 			testSuperuserPreCheck(t)
 			testDropExtensionsIfExist(t, "postgres_fdw")
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlUserMappingDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlUserMappingDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlUserMappingConfig(serverName, remoteRole, specialRole),
@@ -60,8 +63,8 @@ func TestAccPostgresqlUserMapping_Update(t *testing.T) {
 			testSuperuserPreCheck(t)
 			testDropExtensionsIfExist(t, "postgres_fdw")
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlUserMappingDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlUserMappingDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlUserMappingConfig(serverName, remoteRole, specialRole),
@@ -142,8 +145,8 @@ func TestAccPostgresqlUserMapping_NonSuperuser(t *testing.T) {
 			testCheckCompatibleVersion(t, featureServer)
 			testUserMappingMaskedPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlUserMappingDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlUserMappingDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlUserMappingNonSuperuserConfig(serverName, roleName, "pass"),
@@ -423,8 +426,8 @@ func TestAccPostgresqlUserMapping_Public(t *testing.T) {
 			testCheckCompatibleVersion(t, featureServer)
 			testUserMappingPublicPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlUserMappingDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlUserMappingDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlUserMappingPublicConfig(lowerServer, upperServer, "pass"),
@@ -509,8 +512,8 @@ func TestAccPostgresqlUserMapping_ImportDots(t *testing.T) {
 			testCheckCompatibleVersion(t, featureServer)
 			testUserMappingPublicPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlUserMappingDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlUserMappingDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlUserMappingDotsConfig(dottedRole, dottedServer, plainRole, plainServer),
@@ -588,8 +591,8 @@ func TestAccPostgresqlUserMapping_CurrentUser(t *testing.T) {
 			testCheckCompatibleVersion(t, featureServer)
 			testUserMappingPublicPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlUserMappingDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlUserMappingDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlUserMappingCurrentUserConfig(prefix, "pass"),

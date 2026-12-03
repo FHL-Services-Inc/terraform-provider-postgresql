@@ -14,6 +14,7 @@ import (
 // provider's one can still be deleted: REASSIGN OWNED / DROP OWNED have to run
 // in each of these databases, not only in the provider's database (#137).
 func TestAccPostgresqlRole_DeleteOwnsObjectsInOtherDatabases(t *testing.T) {
+	t.Parallel()
 	roleName := testUniqueName("tf_xdb_owner")
 	const rolePassword = "xdb-owner-pwd"
 	dbNames := []string{
@@ -66,8 +67,8 @@ resource "postgresql_grant" "create_two" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlRoleDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlRoleDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: withRoleConfig,

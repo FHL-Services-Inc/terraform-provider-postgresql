@@ -111,12 +111,13 @@ func TestDropDatabaseForceDenied(t *testing.T) {
 }
 
 func TestAccPostgresqlDatabase_Basic(t *testing.T) {
+	t.Parallel()
 	n := newTestAccDatabaseNames()
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgreSQLDatabaseConfig(n),
@@ -212,12 +213,13 @@ func TestAccPostgresqlDatabase_Basic(t *testing.T) {
 }
 
 func TestAccPostgresqlDatabase_DefaultOwner(t *testing.T) {
+	t.Parallel()
 	n := newTestAccDatabaseNames()
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgreSQLDatabaseConfig(n),
@@ -234,6 +236,7 @@ func TestAccPostgresqlDatabase_DefaultOwner(t *testing.T) {
 }
 
 func TestAccPostgresqlDatabase_Update(t *testing.T) {
+	t.Parallel()
 
 	// Version dependent features values will be set in PreCheck
 	// because we need to access database to check Postgres version.
@@ -255,8 +258,8 @@ func TestAccPostgresqlDatabase_Update(t *testing.T) {
 			allowConnections = db.featureSupported(featureDBAllowConnections)
 
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -299,6 +302,7 @@ resource postgresql_database test_db {
 // Test the case where we need to grant the owner to the connected user.
 // The owner should be revoked
 func TestAccPostgresqlDatabase_GrantOwner(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -314,9 +318,9 @@ resource postgresql_database "test_db" {
 }
 `, owner, dbName)
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: stateConfig,
@@ -336,6 +340,7 @@ resource postgresql_database "test_db" {
 // Test the case where the connected user is already a member of the owner.
 // There were a bug which was revoking the owner anyway.
 func TestAccPostgresqlDatabase_GrantOwnerNotNeeded(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -358,9 +363,9 @@ resource postgresql_database "test_db" {
 }
 `, dbName, owner)
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: stateConfig,
@@ -383,6 +388,7 @@ resource postgresql_database "test_db" {
 // must not take the membership of the previous owner and then find the tables
 // reassigned to the new one ("permission denied for table", #181).
 func TestAccPostgresqlDatabase_AlterObjectOwnershipConcurrentGrants(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	databaseSuffix := testUniqueName("reassign_grants")
@@ -453,9 +459,9 @@ resource "postgresql_grant" "%s" {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config(previousOwner, false),
@@ -478,6 +484,7 @@ resource "postgresql_grant" "%s" {
 }
 
 func TestAccPostgresqlDatabase_AlterObjectOwnership(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	const tableName = "testtable1"
@@ -509,8 +516,8 @@ func TestAccPostgresqlDatabase_AlterObjectOwnership(t *testing.T) {
 			testAccPreCheck(t)
 			testSuperuserPreCheck(t)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -557,6 +564,7 @@ resource postgresql_database "test_db" {
 // be granted both temporarily, and neither membership may be left behind.
 // Runs in both profiles; the rds profile is the one that needs the grants.
 func TestAccPostgresqlDatabase_AlterObjectOwnershipOwnerChange(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	databaseSuffix := testUniqueName("reassign_owner_change")
@@ -586,9 +594,9 @@ resource "postgresql_database" "db" {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: dbConfig("old"),
@@ -621,6 +629,7 @@ resource "postgresql_database" "db" {
 // constraint pg_auth_members_role_member_index" or "tuple concurrently
 // updated".
 func TestAccPostgresqlDatabase_AlterObjectOwnershipManyDatabases(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	const databases = 6
@@ -664,9 +673,9 @@ resource "postgresql_database" "db" {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: dbConfig("old"),
@@ -923,18 +932,13 @@ resource "postgresql_database" "mydb_default_owner" {
 `, n.role, n.mydb, n.mydb2, n.defaultOpts, n.modifiedOpts, n.pathologicalOpts, n.pgDefaultOpts, n.defaultOwner)
 }
 
-// singleConnProviderFactories lets a step config carry its own provider block
-// (max_connections), which Providers does not.
-var singleConnProviderFactories = map[string]func() (*schema.Provider, error){
-	"postgresql": func() (*schema.Provider, error) { return testAccProvider, nil },
-}
-
 // TestAccPostgresqlDatabase_OwnerMaxConnectionsOne creates, re-owns and drops
 // a database with an owner while the provider may open a single connection.
 // Owner handling takes the role advisory lock and grants/revokes the owner
 // membership; all of that has to run on one connection, otherwise the
 // operation waits forever for a second connection from an exhausted pool.
 func TestAccPostgresqlDatabase_OwnerMaxConnectionsOne(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -971,7 +975,7 @@ resource "postgresql_database" "db" {
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: singleConnProviderFactories,
+		ProviderFactories: testAccProviderFactories,
 		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
@@ -1007,6 +1011,7 @@ resource "postgresql_database" "db" {
 // alter_object_ownership variant of the test above (REASSIGN OWNED needs a
 // superuser here, like TestAccPostgresqlDatabase_AlterObjectOwnership).
 func TestAccPostgresqlDatabase_AlterObjectOwnershipMaxConnectionsOne(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	owner1 := testUniqueName("tf_tests_single_conn_reassign1")
@@ -1042,7 +1047,7 @@ resource "postgresql_database" "db" {
 			testAccPreCheck(t)
 			testSuperuserPreCheck(t)
 		},
-		ProviderFactories: singleConnProviderFactories,
+		ProviderFactories: testAccProviderFactories,
 		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
@@ -1065,6 +1070,7 @@ resource "postgresql_database" "db" {
 // operations compete for the same role advisory lock, and the holder must not
 // need a connection the waiter is sitting on.
 func TestAccPostgresqlDatabase_OwnerMaxConnectionsTwo(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -1097,7 +1103,7 @@ resource "postgresql_database" "b" {
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: singleConnProviderFactories,
+		ProviderFactories: testAccProviderFactories,
 		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
@@ -1140,6 +1146,7 @@ func testAccCheckDatabaseGone(dbName string) resource.TestCheckFunc {
 // of both the current and the new owner, so a non-superuser provider role has
 // to be granted both temporarily, and neither membership may be left behind.
 func TestAccPostgresqlDatabase_OwnerChange(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	config := getTestConfig(t)
@@ -1167,9 +1174,9 @@ resource "postgresql_database" "db" {
 	}
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: dbConfig("owner1"),
@@ -1207,6 +1214,7 @@ resource "postgresql_database" "db" {
 // database must be evicted, otherwise the recreated database would be reached
 // through stale, server-terminated connections.
 func TestAccPostgresqlDatabase_DropWithIdleConnections(t *testing.T) {
+	t.Parallel()
 	dbName := testUniqueName("tf_tests_idle_conns_db")
 
 	// dbRegistry is process-wide and keyed by DSN only, so a pool opened by
@@ -1231,27 +1239,24 @@ resource "postgresql_schema" "schema" {
 }
 `, dbName)
 
+	provider := Provider()
 	resource.Test(t, resource.TestCase{
-		PreCheck: func() { testAccPreCheck(t) },
-		// ProviderFactories (unlike Providers) lets the step config carry its
-		// own provider block with max_idle_connections set.
-		ProviderFactories: map[string]func() (*schema.Provider, error){
-			"postgresql": func() (*schema.Provider, error) { return testAccProvider, nil },
-		},
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactoriesFor(provider),
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckPostgresqlDatabaseExists("postgresql_database.db"),
 					resource.TestCheckResourceAttr("postgresql_schema.schema", "database", dbName),
-					testAccCheckDBConnectionRegistered(dbName, true),
+					testAccCheckDBConnectionRegistered(provider, dbName, true),
 				),
 			},
 			{
 				// Drop the database (and the schema in it).
 				Config: providerOnly,
-				Check:  testAccCheckDBConnectionRegistered(dbName, false),
+				Check:  testAccCheckDBConnectionRegistered(provider, dbName, false),
 			},
 			{
 				// Recreate it under the same name and connect into it again.
@@ -1259,7 +1264,7 @@ resource "postgresql_schema" "schema" {
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckPostgresqlDatabaseExists("postgresql_database.db"),
 					resource.TestCheckResourceAttr("postgresql_schema.schema", "database", dbName),
-					testAccCheckDBConnectionRegistered(dbName, true),
+					testAccCheckDBConnectionRegistered(provider, dbName, true),
 				),
 			},
 		},
@@ -1268,9 +1273,9 @@ resource "postgresql_schema" "schema" {
 
 // testAccCheckDBConnectionRegistered checks whether the provider currently
 // holds a pooled connection to the given database in dbRegistry.
-func testAccCheckDBConnectionRegistered(dbName string, want bool) resource.TestCheckFunc {
+func testAccCheckDBConnectionRegistered(p *schema.Provider, dbName string, want bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		client := testAccProvider.Meta().(*Client)
+		client := p.Meta().(*Client)
 		dsn := client.config.connStr(dbName)
 
 		dbRegistryLock.Lock()
@@ -1290,7 +1295,8 @@ func testAccCheckDBConnectionRegistered(dbName string, want bool) resource.TestC
 // drop must fail with PostgreSQL's error once the server gives up waiting, and
 // leave the database accepting connections. With pg_signal_backend (as
 // rds_superuser has on RDS) the session must be terminated and the drop must
-// succeed, on PostgreSQL 12 (no FORCE) as on 13+.
+// succeed, on PostgreSQL 12 (no FORCE) as on 13+. Not parallel: the drop waits
+// for sessions, and parallel tests would slow it past the server's timeout.
 func TestAccPostgresqlDatabase_DropWithForeignSession(t *testing.T) {
 	skipIfNotAcc(t)
 	skipIfNotSuperuser(t)
@@ -1400,12 +1406,13 @@ func TestAccPostgresqlDatabase_DropWithForeignSession(t *testing.T) {
 // A database whose name contains a single quote and a backslash must be
 // created and dropped (dropping terminates its connections by name).
 func TestAccPostgresqlDatabase_QuotedName(t *testing.T) {
+	t.Parallel()
 	const dbName = `tf_tests_we'ird\db`
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -1429,6 +1436,7 @@ resource "postgresql_database" "quoted" {
 // tablespace. The test framework fails the step if the plan after apply is
 // not empty; the second step re-plans the same config explicitly.
 func TestAccPostgresqlDatabase_DefaultLocale(t *testing.T) {
+	t.Parallel()
 	const dbName = "tf_tests_db_default_locale"
 	config := fmt.Sprintf(`
 resource "postgresql_database" "d" {
@@ -1442,9 +1450,9 @@ resource "postgresql_database" "d" {
 `, dbName)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlDatabaseDestroy,
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,

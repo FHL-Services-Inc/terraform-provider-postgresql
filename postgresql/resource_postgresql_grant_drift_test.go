@@ -134,6 +134,7 @@ func TestCreateRevokeQueryPartialPrivileges(t *testing.T) {
 // step refreshes twice), whether one table lost a privilege or gained one,
 // and that applying fixes both.
 func TestAccPostgresqlGrantTableDriftIsStable(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -206,7 +207,7 @@ resource "postgresql_grant" "all_tables" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: tfConfig},
 			// One table lost the privilege: drift on every refresh.
@@ -253,6 +254,7 @@ resource "postgresql_grant" "all_tables" {
 // t1 and t2 and never showed t3. Now every refresh stores the same value,
 // which reflects all three tables, and the plan stays non-empty.
 func TestAccPostgresqlGrantTableDriftRefreshesSettle(t *testing.T) {
+	t.Parallel()
 	skipIfNotAcc(t)
 
 	dbSuffix, teardown := setupTestDatabase(t, true, true)
@@ -297,7 +299,7 @@ resource "postgresql_grant" "g" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: tfConfig},
 			{

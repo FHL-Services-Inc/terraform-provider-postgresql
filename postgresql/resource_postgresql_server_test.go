@@ -11,6 +11,9 @@ import (
 	"github.com/lib/pq"
 )
 
+// The acceptance tests in this file don't call t.Parallel: they create and drop
+// postgres_fdw in the postgres database, which other tests share.
+
 func TestAccPostgresqlServer_Basic(t *testing.T) {
 	postgresName := testUniqueName("myserver_postgres")
 	fileName := testUniqueName("myserver_file")
@@ -26,8 +29,8 @@ func TestAccPostgresqlServer_Basic(t *testing.T) {
 			testSuperuserPreCheck(t)
 			testDropExtensionsIfExist(t, "postgres_fdw", "file_fdw")
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlServerDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlServerDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -142,8 +145,8 @@ func TestAccPostgresqlServer_Update(t *testing.T) {
 			testSuperuserPreCheck(t)
 			testDropExtensionsIfExist(t, "postgres_fdw")
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlServerDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlServerDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(testAccPostgresqlServerChanges1, name),
@@ -269,8 +272,8 @@ resource "postgresql_server" "cascade" {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featureServer)
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlServerDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlServerDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPostgresqlServerConfig,
@@ -567,8 +570,8 @@ func TestAccPostgresqlServer_Import(t *testing.T) {
 			testSuperuserPreCheck(t)
 			testDropExtensionsIfExist(t, "postgres_fdw", "file_fdw")
 		},
-		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckPostgresqlServerDestroy,
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlServerDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -609,7 +612,7 @@ resource "postgresql_server" "test" {
 			dbExecute(t, pgConfig.connStr("postgres"), "CREATE EXTENSION postgres_fdw")
 			t.Cleanup(func() { testDropExtensionsIfExist(t, "postgres_fdw") })
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		CheckDestroy: resource.ComposeTestCheckFunc(
 			testAccCheckPostgresqlServerDestroy,
 			testAccCheckServerExistsByName(otherName),

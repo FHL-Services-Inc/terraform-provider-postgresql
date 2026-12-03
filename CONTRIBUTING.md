@@ -22,6 +22,16 @@ setup, the superuser and non-superuser (RDS-like) profiles and how to run a
 subset are described in [Developing the Provider](README.md#developing-the-provider)
 and in the scripts in [`tests/`](tests/).
 
+Acceptance tests run in parallel: start a new one with `t.Parallel()`, use
+`ProviderFactories: testAccProviderFactories` and give every role, database
+and other server-wide object a unique name (`testUniqueName`,
+`setupTestDatabase`). Leave `t.Parallel()` out when the test changes or counts
+something other tests share: environment variables (`t.Setenv`), sessions and
+connection pools, process-wide caches, replication slots and workers,
+extensions or foreign servers in the `postgres` database. Go runs those tests
+first, one at a time, and the parallel ones after them. `go test -parallel 1`
+runs everything one test at a time.
+
 ## Pull requests
 
 - Sign off every commit (see [below](#sign-off-your-commits)).

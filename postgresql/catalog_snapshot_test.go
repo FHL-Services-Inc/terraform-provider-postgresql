@@ -22,6 +22,9 @@ import (
 	"github.com/lib/pq"
 )
 
+// The acceptance tests in this file don't call t.Parallel: they clear the
+// process-wide catalog snapshot cache and count its builds.
+
 // catalogFakeDriver is a fake database/sql driver serving canned rows per
 // query, so the snapshot build, the pg_proc load and the direct Reads can be
 // told apart by the statements they issue.
@@ -1050,7 +1053,7 @@ func TestAccPostgresqlGrantSnapshot_Lifecycle(t *testing.T) {
 			testAccPreCheck(t)
 			testCheckCompatibleVersion(t, featurePrivileges)
 		},
-		Providers: testAccProviders,
+		ProviderFactories: testAccProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				// The plans the framework runs after this apply are the

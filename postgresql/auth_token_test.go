@@ -16,6 +16,9 @@ import (
 	"github.com/lib/pq"
 )
 
+// The acceptance tests in this file don't call t.Parallel: they count the
+// physical connections the provider dials.
+
 // fakeClock is a manually advanced clock for authTokenSource tests.
 type fakeClock struct {
 	mu  sync.Mutex

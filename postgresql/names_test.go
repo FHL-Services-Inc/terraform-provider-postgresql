@@ -2,7 +2,10 @@ package postgresql
 
 import (
 	"fmt"
+	"strconv"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/lib/pq"
@@ -17,6 +20,16 @@ import (
 // leftovers can't make later tests fail with "already exists".
 func testUniqueName(name string) string {
 	return name + "_" + acctest.RandString(6)
+}
+
+var testUniqueSeq atomic.Uint64
+
+// testUniqueSuffix returns a numeric suffix for test object names: the time
+// in nanoseconds followed by a sequence number. Tests run in parallel and may
+// read the same clock value (on macOS it moves in microseconds); the sequence
+// number tells them apart.
+func testUniqueSuffix() string {
+	return strconv.FormatInt(time.Now().UnixNano(), 10) + strconv.FormatUint(testUniqueSeq.Add(1), 10)
 }
 
 // testDropExtensionsIfExist drops the extensions (CASCADE) from the postgres
