@@ -8,11 +8,15 @@
 #
 # Settings (environment):
 #   PGVERSION         server version of the test image (tests/build)
-#   TEST_RUN          passed to `go test -run` (CI uses it to run one shard)
-#   TEST_PARALLEL     passed to `go test -parallel` (default: GOMAXPROCS)
+#   TEST_RUN          selects the tests, like `go test -run` (CI uses it to
+#                     run one shard)
+#   TEST_PARALLEL     like `go test -parallel` (default: GOMAXPROCS)
 #   TESTACC_PROFILES  profiles to run (default "superuser rds")
 #   TESTACC_LOG_DIR   where the output of each profile goes (default: a
 #                     temporary directory)
+#   TEST_BINARY       a test binary of ./postgresql (go test -c) to run
+#                     instead of compiling one (CI compiles it while the test
+#                     image builds)
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
@@ -42,14 +46,15 @@ run_profile() {
   source "tests/switch_$profile.sh"
 
   log "run ($profile)"
-  local args=(-count=1 ./postgresql -v -timeout 120m)
+  local args=(-test.count=1 -test.v -test.paniconexit0 -test.timeout=120m)
   if [ -n "${TEST_RUN:-}" ]; then
-    args+=(-run "$TEST_RUN")
+    args+=("-test.run=$TEST_RUN")
   fi
   if [ -n "${TEST_PARALLEL:-}" ]; then
-    args+=(-parallel "$TEST_PARALLEL")
+    args+=("-test.parallel=$TEST_PARALLEL")
   fi
-  go test "${args[@]}"
+  # Like go test, run the binary in the package directory.
+  (cd postgresql && "$test_binary" "${args[@]}")
   local rc=$?
 
   log "cleanup ($profile)"
@@ -64,8 +69,17 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
   log "build $image"
   docker compose -f tests/docker-compose.yml build || exit 1
 fi
-# Compile the tests once too.
-go test -count=1 -run '^$' ./postgresql >/dev/null || exit 1
+# Compile the tests once, for both profiles.
+test_binary=${TEST_BINARY:-}
+if [ -z "$test_binary" ]; then
+  test_binary="$log_dir/postgresql.test"
+  log "compile $test_binary"
+  go test -c -o "$test_binary" ./postgresql || exit 1
+fi
+case "$test_binary" in
+/*) ;;
+*) test_binary="$PWD/$test_binary" ;;
+esac
 
 port=25432
 pids=()

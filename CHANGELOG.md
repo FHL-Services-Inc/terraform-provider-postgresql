@@ -74,6 +74,9 @@ Releases up to v1.27.0 were made upstream; see the
   by the measured test durations (`tests/acc_durations.tsv`) instead of
   round-robin. The subscription tests wait for replication to stop instead of
   sleeping 5 s (#244).
+- The acceptance jobs compile the tests in the background while the test
+  image builds, and the test image keeps only the `dummy_seclabel` library
+  on top of the stock `postgres` image (~0.6 GB instead of ~2 GB).
 
 ## [1.29.1] - 2026-11-24
 
