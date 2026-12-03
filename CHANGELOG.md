@@ -73,7 +73,7 @@ Releases up to v1.27.0 were made upstream; see the
   container, and the test server runs with `fsync=off`. CI shards are balanced
   by the measured test durations (`tests/acc_durations.tsv`) instead of
   round-robin. The subscription tests wait for replication to stop instead of
-  sleeping 5 s.
+  sleeping 5 s (#244).
 
 ## [1.29.1] - 2026-11-24
 
