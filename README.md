@@ -4,6 +4,7 @@ Terraform Provider for PostgreSQL
 This provider allows to manage with Terraform [Postgresql](https://www.postgresql.org/) objects like databases, extensions, roles, etc.
 
 It's published on the [Terraform registry](https://registry.terraform.io/providers/FHL-Services-Inc/postgresql/latest)
+and the [OpenTofu registry](https://search.opentofu.org/provider/fhl-services-inc/postgresql/latest)
 as `FHL-Services-Inc/postgresql`.
 
 This is a maintained fork of [cyrilgdn/terraform-provider-postgresql](https://github.com/cyrilgdn/terraform-provider-postgresql),
@@ -12,6 +13,7 @@ upstream's last release is v1.27.0, this fork starts at v1.28.0 and follows
 semantic versioning independently of upstream. Issues and pull requests are welcome here.
 
 - Documentation: https://registry.terraform.io/providers/FHL-Services-Inc/postgresql/latest
+- OpenTofu: https://search.opentofu.org/provider/fhl-services-inc/postgresql/latest
 
 Migrating from cyrilgdn/postgresql
 ----------------------------------
