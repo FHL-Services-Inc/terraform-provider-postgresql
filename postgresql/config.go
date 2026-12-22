@@ -226,13 +226,19 @@ func (db *DBConnection) featureSupported(name featureName) bool {
 
 // isSuperuser returns true if connected user is a Postgres SUPERUSER
 func (db *DBConnection) isSuperuser() (bool, error) {
+	return db.isSuperuserOn(db)
+}
+
+// isSuperuserOn is isSuperuser querying q the first time, for callers that
+// hold a connection of the pool and must not wait for a second one.
+func (db *DBConnection) isSuperuserOn(q QueryAble) (bool, error) {
 	if superuser, known := db.cachedSuperuser(); known {
 		return superuser, nil
 	}
 
 	var superuser bool
 
-	if err := db.QueryRow("SELECT rolsuper FROM pg_roles WHERE rolname = CURRENT_USER").Scan(&superuser); err != nil {
+	if err := q.QueryRow("SELECT rolsuper FROM pg_roles WHERE rolname = CURRENT_USER").Scan(&superuser); err != nil {
 		return false, fmt.Errorf("could not check if current user is superuser: %w", err)
 	}
 

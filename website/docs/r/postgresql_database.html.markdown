@@ -41,6 +41,17 @@ resource "postgresql_database" "my_db" {
   database, you must be a direct or indirect member of the specified role, or
   the username in the provider is a superuser.
 
+  A provider connected as a non-superuser (for example with `CREATEROLE`, as on
+  AWS RDS or Cloud SQL) makes itself a member of the owner only inside a
+  transaction, and revokes the membership before it commits: other sessions
+  never see it, and an apply that is interrupted does not leave it behind. As
+  `CREATE DATABASE` and `DROP DATABASE` cannot run in a transaction, it creates
+  the database as its own user and then hands it over to `owner`, and takes a
+  database over before it drops it, which needs `CREATEDB`. When it cannot do
+  that (a `template` or `tablespace_name` that only `owner` may use, no
+  `CREATEDB` to drop), it is a member of `owner` for the duration of the
+  statement instead, as earlier versions always were.
+
 * `tablespace_name` - (Optional) The name of the tablespace that will be
   associated with the database, or `DEFAULT` to use the template database's
   tablespace.  This tablespace will be the default tablespace used for objects
@@ -128,8 +139,9 @@ resource "postgresql_database" "my_db" {
 
   A provider connected as a non-superuser (for example with `CREATEROLE`, as on
   AWS RDS or Cloud SQL) temporarily grants itself membership in the previous
-  and the new owner for the reassignment, and revokes the memberships it added
-  afterwards. Owner changes of several databases in one apply are serialized.
+  and the new owner in the transaction of the reassignment, and revokes the
+  memberships it added before that transaction commits. Owner changes of
+  several databases in one apply are serialized.
 
 ## Import Example
 
