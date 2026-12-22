@@ -42,15 +42,14 @@ func (*terminateConnection) QueryRow(string, ...any) *sql.Row {
 	panic("terminateConnection: QueryRow not implemented")
 }
 
-func TestTerminateBConnectionsIgnoresPermissionDenied(t *testing.T) {
+func TestTerminateSessionsIgnoresPermissionDenied(t *testing.T) {
 	db := &DBConnection{version: semver.MustParse("16.0.0")}
 	conn := &terminateConnection{errors: []error{
-		nil,
 		&pq.Error{Code: "42501", Message: "permission denied to terminate process"},
 	}}
 
-	if err := terminateBConnections(db, conn, "test_database"); err != nil {
-		t.Fatalf("terminateBConnections() returned an error for an inaccessible session: %v", err)
+	if err := terminateSessions(db, conn, "test_database"); err != nil {
+		t.Fatalf("terminateSessions() returned an error for an inaccessible session: %v", err)
 	}
 }
 
@@ -380,6 +379,141 @@ resource postgresql_database "test_db" {
 			},
 		},
 	})
+}
+
+// A database created from a template the owner owns: a non-superuser provider
+// user may only copy it as a member of the owner, so it cannot create the
+// database itself and hand it over (#248). It falls back to a membership
+// granted for the CREATE DATABASE, and revokes it.
+func TestAccPostgresqlDatabase_TemplateOwnedByOwner(t *testing.T) {
+	t.Parallel()
+	skipIfNotAcc(t)
+
+	config := getTestConfig(t)
+	srcName := testUniqueName("test_db_src")
+	dstName := testUniqueName("test_db_dst")
+	owner := testUniqueName("test_owner")
+
+	stateConfig := fmt.Sprintf(`
+resource "postgresql_role" "owner" {
+  name = "%s"
+}
+
+resource "postgresql_database" "src" {
+  name  = "%s"
+  owner = postgresql_role.owner.name
+}
+
+resource "postgresql_database" "dst" {
+  name     = "%s"
+  owner    = postgresql_role.owner.name
+  template = postgresql_database.src.name
+}
+`, owner, srcName, dstName)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:          func() { testAccPreCheck(t) },
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: stateConfig,
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckPostgresqlDatabaseExists("postgresql_database.dst"),
+					resource.TestCheckResourceAttr("postgresql_database.src", "owner", owner),
+					resource.TestCheckResourceAttr("postgresql_database.dst", "owner", owner),
+					resource.TestCheckResourceAttr("postgresql_database.dst", "template", srcName),
+					checkUserMembership(t, config.Username, owner, false),
+				),
+			},
+		},
+	})
+}
+
+// A provider user without CREATEDB cannot take a database over (ALTER
+// DATABASE ... OWNER TO needs CREATEDB), but may drop it as a member of the
+// owner: Delete falls back to a membership granted for the DROP DATABASE, and
+// revokes it (#248).
+func TestAccPostgresqlDatabase_DeleteWithoutCreateDB(t *testing.T) {
+	t.Parallel()
+	skipIfNotAcc(t)
+	testAccPreCheck(t)
+
+	config := getTestConfig(t)
+	dsn := config.connStr("postgres")
+	owner := testUniqueName("test_owner")
+	user := testUniqueName("test_no_createdb")
+	dbName := testUniqueName("test_db")
+
+	var pg16 bool
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatalf("could not connect: %v", err)
+	}
+	defer closeDB(t, db)
+	if err := db.QueryRow("SELECT current_setting('server_version_num')::int >= 160000").Scan(&pg16); err != nil {
+		t.Fatalf("could not read the server version: %v", err)
+	}
+
+	// The provider user under test may grant owner to itself, but is not a
+	// member of it yet: CREATEROLE before PostgreSQL 16, ADMIN OPTION alone
+	// since.
+	dbExecute(t, dsn, fmt.Sprintf("CREATE ROLE %s", owner))
+	if pg16 {
+		dbExecute(t, dsn, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD 'test'", user))
+		dbExecute(t, dsn, fmt.Sprintf("GRANT %s TO %s WITH ADMIN OPTION, INHERIT FALSE, SET FALSE", owner, user))
+	} else {
+		dbExecute(t, dsn, fmt.Sprintf("CREATE ROLE %s LOGIN CREATEROLE PASSWORD 'test'", user))
+	}
+	adminUser := pq.QuoteIdentifier(config.getDatabaseUsername())
+	dbExecute(t, dsn, fmt.Sprintf("GRANT %s TO %s", owner, adminUser))
+	dbExecute(t, dsn, fmt.Sprintf("CREATE DATABASE %s OWNER %s", dbName, owner))
+	dbExecute(t, dsn, fmt.Sprintf("REVOKE %s FROM %s", owner, adminUser))
+	defer func() {
+		dbExecute(t, dsn, fmt.Sprintf("GRANT %s TO %s", owner, adminUser))
+		dropTestDatabase(t, config, dbName)
+		dbExecute(t, dsn, fmt.Sprintf("REVOKE %s FROM %s", owner, adminUser))
+		dbExecute(t, dsn, fmt.Sprintf("DROP ROLE IF EXISTS %s", user))
+		dbExecute(t, dsn, fmt.Sprintf("DROP ROLE IF EXISTS %s", owner))
+	}()
+
+	userConfig := getTestConfig(t)
+	userConfig.Username = user
+	userConfig.Password = "test"
+	userConfig.ExpectedVersion = semver.MustParse(defaultExpectedPostgreSQLVersion)
+	userDB, err := userConfig.NewClient("postgres").Connect()
+	if err != nil {
+		t.Fatalf("could not connect as %s: %v", user, err)
+	}
+
+	d := schema.TestResourceDataRaw(t, resourcePostgreSQLDatabase().Schema, map[string]any{
+		dbNameAttr:  dbName,
+		dbOwnerAttr: owner,
+	})
+	d.SetId(dbName)
+	if err := resourcePostgreSQLDatabaseDelete(userDB, d); err != nil {
+		t.Fatalf("could not drop database %s as %s: %v", dbName, user, err)
+	}
+
+	var exists bool
+	if err := db.QueryRow("SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)", dbName).Scan(&exists); err != nil {
+		t.Fatalf("could not read pg_database: %v", err)
+	}
+	if exists {
+		t.Errorf("database %s still exists", dbName)
+	}
+
+	query := "SELECT count(*) FROM pg_auth_members WHERE pg_get_userbyid(roleid) = $1 AND pg_get_userbyid(member) = $2"
+	if pg16 {
+		query += " AND (set_option OR inherit_option)"
+	}
+	var memberships int
+	if err := db.QueryRow(query, owner, user).Scan(&memberships); err != nil {
+		t.Fatalf("could not read pg_auth_members: %v", err)
+	}
+	if memberships != 0 {
+		t.Errorf("%s is still a member of %s", user, owner)
+	}
 }
 
 // Test the case where the owned objects by the previous database owner are altered.

@@ -81,13 +81,19 @@ func (k *keyedMutex) lock(keys ...string) (unlock func()) {
 // transaction to end), so holding the mutexes costs no parallelism.
 //
 // The postgresql_database operations (createDatabase, resourcePostgreSQLDatabaseDelete,
-// setDBOwner, setAlterOwnership) take the same mutexes, for the roles they
-// grant to the provider user in autocommit, from before the GRANT until after
-// the REVOKE (lockDatabaseMemberships). Without that, withRolesGranted could
-// see such a membership, skip its own GRANT and run its statements after the
-// REVOKE, where GRANT/REVOKE on an object only emit a WARNING ("no privileges
-// were granted"); or grant it itself and then revoke the other one's
-// membership (#152). Their rules:
+// setDBOwner, setAlterOwnership) go through withRolesGranted too, in a
+// transaction on the connection that holds their role lock, or in the
+// REASSIGN OWNED transaction (#248). Only when the provider user cannot
+// create or take over a database itself (createDatabaseAsOwnerMember,
+// dropDatabaseAsOwnerMember) do they still grant the owner to it in
+// autocommit; they then take the same mutexes, from before the GRANT until
+// after the REVOKE (lockDatabaseMemberships). Without that, withRolesGranted
+// could see such a membership, skip its own GRANT and run its statements
+// after the REVOKE, where GRANT/REVOKE on an object only emit a WARNING ("no
+// privileges were granted"); or grant it itself and then revoke the other
+// one's membership (#152). The mutexes do not reach other provider processes
+// (one per provider block), which still see a membership committed in
+// autocommit. Their rules:
 //   - the role lock (lockRoleConn) and every connection they need are taken
 //     before the mutexes; nothing waits for a pool connection while holding
 //     one, so a transaction that waits for the mutex while holding the last
@@ -125,7 +131,7 @@ var membershipLocks = newKeyedMutex()
 
 // lockDatabaseMemberships takes the membership locks of roles for a
 // postgresql_database operation that grants them to the provider user outside
-// of a transaction, and returns the function that releases them. The caller
+// of a transaction (createDatabaseAsOwnerMember, dropDatabaseAsOwnerMember), and returns the function that releases them. The caller
 // must already hold every connection it needs (see membershipLocks) and
 // release the locks only after it has revoked the memberships again.
 func lockDatabaseMemberships(roles ...string) (unlock func()) {

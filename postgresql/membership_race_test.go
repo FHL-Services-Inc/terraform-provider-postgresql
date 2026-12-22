@@ -499,3 +499,124 @@ func TestAccPostgresqlSchema_UpdateLocksMembershipsBeforeDDL(t *testing.T) {
 		t.Errorf("%s has no USAGE on the renamed schema", grantee)
 	}
 }
+
+// TestAccPostgresqlDatabase_OwnerMembershipNeverCommitted creates databases
+// owned by roles the provider user is not a member of, changes their owner
+// (with and without alter_object_ownership) and destroys them, while another
+// session reads pg_auth_members in a loop (#248).
+//
+// CREATE DATABASE and DROP DATABASE cannot run in a transaction block, and the
+// provider used to grant the owner to its user in autocommit around them and
+// around the owner changes. Every other session saw that membership until the
+// REVOKE, among them the withRolesGranted transactions of other provider
+// processes (one per provider block), which the in-process locks of #152 do
+// not reach; and it stayed for good when the REVOKE never ran (the process was
+// killed, the session lost). The memberships must now only exist inside the
+// provider's transactions, never as committed rows.
+func TestAccPostgresqlDatabase_OwnerMembershipNeverCommitted(t *testing.T) {
+	skipIfNotAcc(t)
+	testAccPreCheck(t)
+
+	const databases = 4
+
+	ownerA := testUniqueName("tf_tests_txn_owner_a")
+	ownerB := testUniqueName("tf_tests_txn_owner_b")
+	prefix := testUniqueName("tf_tests_txn")
+
+	config := getTestConfig(t)
+	dsn := config.connStr("postgres")
+
+	dbExecute(t, dsn, fmt.Sprintf("CREATE ROLE %s", ownerA))
+	dbExecute(t, dsn, fmt.Sprintf("CREATE ROLE %s", ownerB))
+	defer func() {
+		dbExecute(t, dsn, fmt.Sprintf("DROP ROLE IF EXISTS %s", ownerA))
+		dbExecute(t, dsn, fmt.Sprintf("DROP ROLE IF EXISTS %s", ownerB))
+	}()
+
+	watcher, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatalf("could not open the watcher's connection: %v", err)
+	}
+	defer closeDB(t, watcher)
+	watcher.SetMaxOpenConns(1)
+
+	var pg16 bool
+	if err := watcher.QueryRow("SELECT current_setting('server_version_num')::int >= 160000").Scan(&pg16); err != nil {
+		t.Fatalf("could not read the server version: %v", err)
+	}
+	query := `SELECT count(*) FROM pg_auth_members m
+  JOIN pg_roles r ON r.oid = m.roleid
+  JOIN pg_roles u ON u.oid = m.member
+ WHERE u.rolname = $1 AND r.rolname = ANY($2)`
+	if pg16 {
+		// The membership a CREATEROLE user keeps in the roles it creates
+		// has neither (createrole_self_grant); the provider's GRANT has both.
+		query += " AND (m.set_option OR m.inherit_option)"
+	}
+
+	type watchResult struct {
+		reads, seen int
+		err         error
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan watchResult, 1)
+	go func() {
+		var res watchResult
+		for ctx.Err() == nil {
+			var n int
+			err := watcher.QueryRowContext(ctx, query, config.Username, pq.Array([]string{ownerA, ownerB})).Scan(&n)
+			switch {
+			case ctx.Err() != nil:
+			case err != nil:
+				res.err = err
+				stop()
+			default:
+				res.reads++
+				if n > 0 {
+					res.seen++
+				}
+			}
+		}
+		done <- res
+	}()
+
+	tfConfig := func(owner string, alterOwnership bool) string {
+		return fmt.Sprintf(`
+resource "postgresql_database" "db" {
+  count                  = %d
+  name                   = "%s_${count.index}"
+  owner                  = %q
+  alter_object_ownership = %t
+}
+`, databases, prefix, owner, alterOwnership)
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProviderFactories: testAccProviderFactories,
+		CheckDestroy:      testAccCheckPostgresqlDatabaseDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: tfConfig(ownerA, false),
+				Check:  resource.TestCheckResourceAttr("postgresql_database.db.0", "owner", ownerA),
+			},
+			{
+				Config: tfConfig(ownerB, true),
+				Check:  resource.TestCheckResourceAttr("postgresql_database.db.0", "owner", ownerB),
+			},
+			{
+				Config: tfConfig(ownerA, false),
+				Check:  resource.TestCheckResourceAttr("postgresql_database.db.0", "owner", ownerA),
+			},
+		},
+	})
+
+	stop()
+	res := <-done
+	if res.err != nil {
+		t.Fatalf("could not read pg_auth_members: %v", res.err)
+	}
+	t.Logf("pg_auth_members read %d times", res.reads)
+	if res.seen > 0 {
+		t.Errorf("another session saw %s as a member of %s or %s in %d of %d reads", config.Username, ownerA, ownerB, res.seen, res.reads)
+	}
+}

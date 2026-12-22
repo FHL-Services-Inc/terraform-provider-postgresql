@@ -11,6 +11,24 @@ Releases up to v1.27.0 were made upstream; see the
 
 ## [Unreleased]
 
+### Fixed
+
+- **Database**: with a non-superuser provider user, creating, dropping and
+  changing the owner of a database no longer commits the temporary membership
+  in the owner role. The database is created as the provider user and handed
+  over to its owner, or taken over before it is dropped, in a transaction that
+  grants and revokes the membership; owner changes and
+  `alter_object_ownership` run in such a transaction too. A provider killed or
+  a session lost in the middle of an operation no longer leaves the provider
+  user a member of the owner for good, and grants applied by another provider
+  process (another provider block, another run) can no longer see that
+  membership and turn into no-ops or fail with "permission denied" (#152 only
+  fixed this inside one process). If the provider user cannot create the
+  database itself (a template or tablespace only the owner may use) or take it
+  over (no `CREATEDB`), it falls back to the membership for the duration of
+  the statement. Memberships left behind by earlier versions are not removed
+  (#248).
+
 ## [1.30.0] - 2026-12-03
 
 ### Added

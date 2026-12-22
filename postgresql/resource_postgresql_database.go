@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -122,60 +123,105 @@ func resourcePostgreSQLDatabaseCreate(db *DBConnection, d *schema.ResourceData) 
 		return err
 	}
 
-	d.SetId(d.Get(dbNameAttr).(string))
-
 	return resourcePostgreSQLDatabaseReadImpl(db, d)
 }
 
+// createDatabase creates the database and sets the ID of d as soon as it
+// exists.
+//
+// A non-superuser provider user has to act as the owner to create a database
+// for it. CREATE DATABASE cannot run in a transaction block, so a membership
+// granted for it is committed: other provider processes see it until it is
+// revoked, and it stays for good when the REVOKE never runs (the process is
+// killed, the session is lost). The database is therefore created owned by the
+// provider user and handed over to the owner in a transaction that grants and
+// revokes the membership itself (#248).
 func createDatabase(db *DBConnection, d *schema.ResourceData) error {
 	currentUser := db.client.config.getDatabaseUsername()
 	owner := d.Get(dbOwnerAttr).(string)
+	dbName := d.Get(dbNameAttr).(string)
 
-	// Statements below run on conn: the pool, or the connection holding the
-	// lock when an owner is set.
-	var conn QueryAble = db
-	if owner != "" {
-		// Take a lock on db currentUser to avoid multiple database creation at the same time
-		// It can fail if they grant the same owner to current at the same time as it's not done in transaction.
-		setOption := db.featureSupported(featureAuthMembersSetOption)
-		lockConn, release, err := lockRoleConn(db, currentUser)
-		if err != nil {
-			return err
-		}
-		defer release()
-		conn = lockConn
-
-		// The membership granted below is visible to withRolesGranted in
-		// other transactions until it is revoked (#152).
-		unlock := lockDatabaseMemberships(owner)
-		defer unlock()
-
-		// Needed in order to set the owner of the db if the connection user is not a
-		// superuser
-		ownerGranted, err := grantRoleMembership(conn, setOption, owner, currentUser)
-		if err != nil {
-			return err
-		}
-		if ownerGranted {
-			defer revokeRoleMembershipDeferred(conn, setOption, owner, currentUser)
-		}
+	if owner == "" {
+		// No owner specified in the config, default to using
+		// the connecting username.
+		return execCreateDatabase(db, d, createDatabaseSQL(db, d, currentUser))
 	}
 
+	// Take a lock on db currentUser to avoid multiple database creation at the same time
+	conn, release, err := lockRoleConn(db, currentUser)
+	if err != nil {
+		return err
+	}
+	defer release()
+
+	superuser, err := db.isSuperuserOn(conn)
+	if err != nil {
+		return err
+	}
+	if superuser || owner == currentUser {
+		return execCreateDatabase(conn, d, createDatabaseSQL(db, d, owner))
+	}
+
+	err = execCreateDatabase(conn, d, createDatabaseSQL(db, d, currentUser))
+	if isPQErrorCode(err, pqerror.InsufficientPrivilege) {
+		// The provider user may only be allowed to create the database
+		// through the owner: a template database the owner owns, CREATE on
+		// a tablespace granted to the owner.
+		log.Printf("[WARN] could not create database %q as %s, creating it with a temporary membership in %s: %v", dbName, currentUser, owner, err)
+		return createDatabaseAsOwnerMember(db, conn, d, currentUser, owner)
+	}
+	if err != nil {
+		return err
+	}
+
+	if err := setDatabaseOwnerInTxn(db, conn, dbName, owner); err != nil {
+		return fmt.Errorf("database %q was created, but handing it over to its owner %q failed: %w", dbName, owner, err)
+	}
+	return nil
+}
+
+// createDatabaseAsOwnerMember creates the database the way the provider did
+// before #248: with the owner granted to the provider user in autocommit for
+// the duration of CREATE DATABASE. Only for a provider user that cannot create
+// the database itself.
+func createDatabaseAsOwnerMember(db *DBConnection, conn *singleConn, d *schema.ResourceData, currentUser, owner string) error {
+	setOption := db.featureSupported(featureAuthMembersSetOption)
+
+	// The membership granted below is visible to withRolesGranted in
+	// other transactions until it is revoked (#152).
+	unlock := lockDatabaseMemberships(owner)
+	defer unlock()
+
+	ownerGranted, err := grantRoleMembership(conn, setOption, owner, currentUser)
+	if err != nil {
+		return err
+	}
+	if ownerGranted {
+		defer revokeRoleMembershipDeferred(conn, setOption, owner, currentUser)
+	}
+
+	return execCreateDatabase(conn, d, createDatabaseSQL(db, d, owner))
+}
+
+func execCreateDatabase(conn QueryAble, d *schema.ResourceData, sql string) error {
+	dbName := d.Get(dbNameAttr).(string)
+	if _, err := conn.Exec(sql); err != nil {
+		return fmt.Errorf("error creating database %q: %w", dbName, err)
+	}
+	d.SetId(dbName)
+	return nil
+}
+
+// createDatabaseSQL returns the CREATE DATABASE statement for d, with owner as
+// the owner.
+func createDatabaseSQL(db *DBConnection, d *schema.ResourceData, owner string) string {
 	dbName := d.Get(dbNameAttr).(string)
 	b := bytes.NewBufferString("CREATE DATABASE ")
 	fmt.Fprint(b, pq.QuoteIdentifier(dbName))
+	fmt.Fprint(b, " OWNER ", pq.QuoteIdentifier(owner))
 
 	// Handle each option individually and stream results into the query
 	// buffer.
-	switch v, ok := d.GetOk(dbOwnerAttr); {
-	case ok:
-		fmt.Fprint(b, " OWNER ", pq.QuoteIdentifier(v.(string)))
-	default:
-		// No owner specified in the config, default to using
-		// the connecting username.
-		fmt.Fprint(b, " OWNER ", pq.QuoteIdentifier(currentUser))
-	}
-
 	switch v, ok := d.GetOk(dbTemplateAttr); {
 	case ok && strings.ToUpper(v.(string)) == "DEFAULT":
 		fmt.Fprint(b, " TEMPLATE DEFAULT")
@@ -239,12 +285,7 @@ func createDatabase(db *DBConnection, d *schema.ResourceData) error {
 		fmt.Fprint(b, " IS_TEMPLATE ", val)
 	}
 
-	sql := b.String()
-	if _, err := conn.Exec(sql); err != nil {
-		return fmt.Errorf("error creating database %q: %w", dbName, err)
-	}
-
-	return nil
+	return b.String()
 }
 
 func resourcePostgreSQLDatabaseDelete(db *DBConnection, d *schema.ResourceData) error {
@@ -260,32 +301,92 @@ func resourcePostgreSQLDatabaseDelete(db *DBConnection, d *schema.ResourceData) 
 	currentUser := db.client.config.getDatabaseUsername()
 	owner := d.Get(dbOwnerAttr).(string)
 
-	// Statements below run on conn: the pool, or the connection holding the
-	// lock when an owner is set.
-	var conn QueryAble = db
-	if owner != "" {
-		setOption := db.featureSupported(featureAuthMembersSetOption)
-		lockConn, release, err := lockRoleConn(db, currentUser)
-		if err != nil {
+	if owner == "" {
+		if err := dropDatabaseWith(db, db, d, func() error { return terminateSessions(db, db, dbName) }); err != nil {
 			return err
 		}
-		defer release()
-		conn = lockConn
-
-		// See createDatabase (#152).
-		unlock := lockDatabaseMemberships(owner)
-		defer unlock()
-
-		// Needed in order to set the owner of the db if the connection user is not a
-		// superuser
-		ownerGranted, err := grantRoleMembership(conn, setOption, owner, currentUser)
-		if err != nil {
-			return err
-		}
-		if ownerGranted {
-			defer revokeRoleMembershipDeferred(conn, setOption, owner, currentUser)
-		}
+		d.SetId("")
+		return nil
 	}
+
+	// Statements below run on conn, the connection holding the lock.
+	conn, release, err := lockRoleConn(db, currentUser)
+	if err != nil {
+		return err
+	}
+	defer release()
+
+	superuser, err := db.isSuperuserOn(conn)
+	if err != nil {
+		return err
+	}
+	if superuser || owner == currentUser {
+		if err := dropDatabaseWith(db, conn, d, func() error { return terminateSessions(db, conn, dbName) }); err != nil {
+			return err
+		}
+		d.SetId("")
+		return nil
+	}
+
+	// DROP DATABASE cannot run in a transaction block either: the provider
+	// user takes the database over in a transaction and drops it as its
+	// owner (see createDatabase).
+	err = setDatabaseOwnerInTxn(db, conn, dbName, "", owner)
+	if isPQErrorCode(err, pqerror.InsufficientPrivilege) {
+		// ALTER DATABASE ... OWNER TO needs CREATEDB, DROP DATABASE does not.
+		log.Printf("[WARN] could not take database %q over as %s, dropping it with a temporary membership in %s: %v", dbName, currentUser, owner, err)
+		if err := dropDatabaseAsOwnerMember(db, conn, d, currentUser, owner); err != nil {
+			return err
+		}
+		d.SetId("")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	// Sessions of the owner can only be terminated as a member of it.
+	terminate := func() error { return terminateSessionsAs(db, conn, dbName, owner) }
+	if err := dropDatabaseWith(db, conn, d, terminate); err != nil {
+		// The database is still there: give it back.
+		if backErr := setDatabaseOwnerInTxn(db, conn, dbName, owner); backErr != nil {
+			return fmt.Errorf("%w (handing database %q back to %q also failed: %v)", err, dbName, owner, backErr)
+		}
+		return err
+	}
+
+	d.SetId("")
+	return nil
+}
+
+// dropDatabaseAsOwnerMember drops the database the way the provider did before
+// #248: with the owner granted to the provider user in autocommit. Only for
+// a provider user that cannot take the database over.
+func dropDatabaseAsOwnerMember(db *DBConnection, conn *singleConn, d *schema.ResourceData, currentUser, owner string) error {
+	setOption := db.featureSupported(featureAuthMembersSetOption)
+
+	// See createDatabaseAsOwnerMember (#152).
+	unlock := lockDatabaseMemberships(owner)
+	defer unlock()
+
+	// Needed in order to set the owner of the db if the connection user is not a
+	// superuser
+	ownerGranted, err := grantRoleMembership(conn, setOption, owner, currentUser)
+	if err != nil {
+		return err
+	}
+	if ownerGranted {
+		defer revokeRoleMembershipDeferred(conn, setOption, owner, currentUser)
+	}
+
+	dbName := d.Get(dbNameAttr).(string)
+	return dropDatabaseWith(db, conn, d, func() error { return terminateSessions(db, conn, dbName) })
+}
+
+// dropDatabaseWith clears IS_TEMPLATE, blocks new connections, terminates the
+// sessions on the database with terminate and drops it, on conn.
+func dropDatabaseWith(db *DBConnection, conn QueryAble, d *schema.ResourceData, terminate func() error) error {
+	dbName := d.Get(dbNameAttr).(string)
 
 	if db.featureSupported(featureDBIsTemplate) {
 		if isTemplate := d.Get(dbIsTemplateAttr).(bool); isTemplate {
@@ -305,13 +406,16 @@ func resourcePostgreSQLDatabaseDelete(db *DBConnection, d *schema.ResourceData) 
 	// max_idle_connections > 0) before terminating the remaining ones.
 	evictOtherDBPool(db, dbName)
 
-	// Terminate all active connections and block new one
-	if err := terminateBConnections(db, conn, dbName); err != nil {
+	// Block new connections and terminate the active ones
+	if err := blockConnections(db, conn, dbName); err != nil {
+		return err
+	}
+	if err := terminate(); err != nil {
 		return err
 	}
 
 	if err := dropDatabase(db, conn, dbName); err != nil {
-		// terminateBConnections blocked new connections; don't leave the
+		// blockConnections blocked new connections; don't leave the
 		// database unreachable when it is still there.
 		if db.featureSupported(featureDBAllowConnections) && d.Get(dbAllowConnsAttr).(bool) {
 			restoreSQL := fmt.Sprintf("ALTER DATABASE %s ALLOW_CONNECTIONS true", pq.QuoteIdentifier(dbName))
@@ -322,9 +426,55 @@ func resourcePostgreSQLDatabaseDelete(db *DBConnection, d *schema.ResourceData) 
 		return err
 	}
 
-	d.SetId("")
-
 	return nil
+}
+
+// setDatabaseOwnerInTxn runs ALTER DATABASE ... OWNER TO newOwner (the session
+// user when newOwner is empty) in a transaction on conn. The memberships it
+// needs, in newOwner and in the roles of actAs (the current owner), are
+// granted to the provider user by withRolesGranted in that transaction and
+// revoked before it commits: no other session ever sees them, and none is
+// left behind when the transaction does not end (#248).
+func setDatabaseOwnerInTxn(db *DBConnection, conn *singleConn, dbName, newOwner string, actAs ...string) error {
+	txn, err := conn.Begin()
+	if err != nil {
+		return fmt.Errorf("could not start transaction: %w", err)
+	}
+	defer deferredRollback(txn)
+
+	sessionUser, err := db.currentUser(txn)
+	if err != nil {
+		return err
+	}
+	if newOwner == "" {
+		newOwner = sessionUser
+	}
+
+	roles := membershipRoles(sessionUser, append([]string{newOwner}, actAs...)...)
+	err = withRolesGranted(db, txn, roles, func() error {
+		_, err := txn.Exec(fmt.Sprintf("ALTER DATABASE %s OWNER TO %s", pq.QuoteIdentifier(dbName), pq.QuoteIdentifier(newOwner)))
+		return err
+	})
+	if err == nil {
+		err = commitTxn(txn)
+	}
+	if err != nil {
+		return fmt.Errorf("error updating database OWNER: %w", err)
+	}
+	return nil
+}
+
+// membershipRoles returns the roles of roles the session user has to act as,
+// for withRolesGranted: without empty names, the session user itself and
+// duplicates.
+func membershipRoles(sessionUser string, roles ...string) []string {
+	var out []string
+	for _, role := range roles {
+		if role != "" && role != sessionUser && !slices.Contains(out, role) {
+			out = append(out, role)
+		}
+	}
+	return out
 }
 
 func isPQErrorCode(err error, code pqerror.Code) bool {
@@ -518,7 +668,6 @@ func setDBOwner(db *DBConnection, d *schema.ResourceData) error {
 	}
 	currentUser := db.client.config.getDatabaseUsername()
 
-	setOption := db.featureSupported(featureAuthMembersSetOption)
 	conn, release, err := lockRoleConn(db, currentUser)
 	if err != nil {
 		return err
@@ -535,33 +684,8 @@ func setDBOwner(db *DBConnection, d *schema.ResourceData) error {
 		return fmt.Errorf("error getting current database OWNER: %w", err)
 	}
 
-	// See createDatabase (#152).
-	unlock := lockDatabaseMemberships(owner, currentOwner)
-	defer unlock()
-
-	//needed in order to set the owner of the db if the connection user is not a superuser
-	ownerGranted, err := grantRoleMembership(conn, setOption, owner, currentUser)
-	if err != nil {
-		return err
-	}
-	if ownerGranted {
-		defer revokeRoleMembershipDeferred(conn, setOption, owner, currentUser)
-	}
-
-	currentOwnerGranted, err := grantRoleMembership(conn, setOption, currentOwner, currentUser)
-	if err != nil {
-		return err
-	}
-	if currentOwnerGranted {
-		defer revokeRoleMembershipDeferred(conn, setOption, currentOwner, currentUser)
-	}
-
-	sql := fmt.Sprintf("ALTER DATABASE %s OWNER TO %s", pq.QuoteIdentifier(dbName), pq.QuoteIdentifier(owner))
-	if _, err := conn.Exec(sql); err != nil {
-		return fmt.Errorf("error updating database OWNER: %w", err)
-	}
-
-	return nil
+	// Both memberships only exist in the transaction (#248).
+	return setDatabaseOwnerInTxn(db, conn, dbName, owner, currentOwner)
 }
 
 func setAlterOwnership(db *DBConnection, d *schema.ResourceData) error {
@@ -587,7 +711,6 @@ func setAlterOwnership(db *DBConnection, d *schema.ResourceData) error {
 	// locks taken in the same database, and taking it in dbName let owner
 	// changes of several databases grant and revoke the same membership at
 	// the same time (#25).
-	setOption := db.featureSupported(featureAuthMembersSetOption)
 	conn, release, err := lockRoleConn(db, currentUser)
 	if err != nil {
 		return err
@@ -619,17 +742,19 @@ func setAlterOwnership(db *DBConnection, d *schema.ResourceData) error {
 	}
 
 	// REASSIGN OWNED only affects the database it runs in, so it runs on a
-	// connection to dbName, while the lock (and the memberships) stay on the
-	// maintenance connection. That second connection comes from the pool of
-	// dbName, never from the pool the lock connection is pinned from, so an
+	// connection to dbName, while the lock stays on the maintenance
+	// connection. That second connection comes from the pool of dbName,
+	// never from the pool the lock connection is pinned from, so an
 	// exhausted pool (max_connections) cannot make it wait forever. When
 	// dbName is the maintenance database itself, both would come from the
-	// same pool, so the lock connection is used, once the memberships are
-	// granted on it.
+	// same pool, so the lock connection is used.
 	//
 	// The connection to dbName is taken before the membership locks below:
 	// a withRolesGranted transaction in dbName may hold the last connection
 	// of that pool while it waits for them (see membershipLocks).
+	//
+	// txnDB is the pool reassignTxn comes from.
+	txnDB := db
 	var reassignTxn *sql.Tx
 	if dbName != db.client.databaseName {
 		targetDB, err := initConnection(db.client, dbName)
@@ -640,40 +765,16 @@ func setAlterOwnership(db *DBConnection, d *schema.ResourceData) error {
 			return err
 		}
 		defer deferredRollback(reassignTxn)
+		txnDB = targetDB
 	}
 
 	// Grant and default privileges writes in dbName take the REASSIGN OWNED
 	// key shared before they read the owners of their objects: they either
 	// commit before REASSIGN OWNED or see its new owners (#181). It is taken
-	// before the membership locks below, in the global lock order (see
-	// grant_locks.go).
+	// before the membership locks withRolesGranted takes below, in the
+	// global lock order (see grant_locks.go).
 	if err := lockReassignOwned(conn, reassignTxn); err != nil {
 		return err
-	}
-
-	// See createDatabase (#152).
-	unlock := lockDatabaseMemberships(currentOwner, newOwner)
-	defer unlock()
-
-	currentOwnerGranted, err := grantRoleMembership(conn, setOption, currentOwner, currentUser)
-	if err != nil {
-		return err
-	}
-	if currentOwnerGranted {
-		defer revokeRoleMembershipDeferred(conn, setOption, currentOwner, currentUser)
-	}
-
-	// REASSIGN OWNED also needs the privileges of the new owner, and since
-	// PostgreSQL 16 the right to SET ROLE to it. The membership a CREATEROLE
-	// role gets in the roles it creates has neither by default
-	// (createrole_self_grant), isMemberOfRole does not count it, and the
-	// explicit GRANT gets SET (and INHERIT) by default.
-	newOwnerGranted, err := grantRoleMembership(conn, setOption, newOwner, currentUser)
-	if err != nil {
-		return err
-	}
-	if newOwnerGranted {
-		defer revokeRoleMembershipDeferred(conn, setOption, newOwner, currentUser)
 	}
 
 	if reassignTxn == nil {
@@ -683,12 +784,27 @@ func setAlterOwnership(db *DBConnection, d *schema.ResourceData) error {
 		defer deferredRollback(reassignTxn)
 	}
 
-	query := fmt.Sprintf("REASSIGN OWNED BY %s TO %s", pq.QuoteIdentifier(currentOwner), pq.QuoteIdentifier(newOwner))
-	if _, err := reassignTxn.Exec(query); err != nil {
-		return fmt.Errorf("error reassigning objects owned by '%s': %w", currentOwner, err)
+	sessionUser, err := txnDB.currentUser(reassignTxn)
+	if err != nil {
+		return err
 	}
 
-	if err := reassignTxn.Commit(); err != nil {
+	// REASSIGN OWNED needs the privileges of both owners, and since
+	// PostgreSQL 16 the right to SET ROLE to the new one. withRolesGranted
+	// grants what is missing in reassignTxn and revokes it before the commit,
+	// so the memberships are never visible outside of it (#248).
+	err = withRolesGranted(txnDB, reassignTxn, membershipRoles(sessionUser, currentOwner, newOwner), func() error {
+		query := fmt.Sprintf("REASSIGN OWNED BY %s TO %s", pq.QuoteIdentifier(currentOwner), pq.QuoteIdentifier(newOwner))
+		if _, err := reassignTxn.Exec(query); err != nil {
+			return fmt.Errorf("error reassigning objects owned by '%s': %w", currentOwner, err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	if err := commitTxn(reassignTxn); err != nil {
 		return fmt.Errorf("error committing reassign: %w", err)
 	}
 	return nil
@@ -831,16 +947,18 @@ func doSetDBIsTemplate(db *DBConnection, conn QueryAble, dbName string, isTempla
 	return nil
 }
 
-func terminateBConnections(db *DBConnection, conn QueryAble, dbName string) error {
-	var terminateSql string
-
-	if db.featureSupported(featureDBAllowConnections) {
-		alterSql := fmt.Sprintf("ALTER DATABASE %s ALLOW_CONNECTIONS false", pq.QuoteIdentifier(dbName))
-
-		if _, err := conn.Exec(alterSql); err != nil {
-			return fmt.Errorf("error blocking connections to database: %w", err)
-		}
+func blockConnections(db *DBConnection, conn QueryAble, dbName string) error {
+	if !db.featureSupported(featureDBAllowConnections) {
+		return nil
 	}
+	alterSql := fmt.Sprintf("ALTER DATABASE %s ALLOW_CONNECTIONS false", pq.QuoteIdentifier(dbName))
+	if _, err := conn.Exec(alterSql); err != nil {
+		return fmt.Errorf("error blocking connections to database: %w", err)
+	}
+	return nil
+}
+
+func terminateSessionsSQL(db *DBConnection, dbName string) string {
 	pid := "procpid"
 	if db.featureSupported(featurePid) {
 		pid = "pid"
@@ -852,7 +970,7 @@ func terminateBConnections(db *DBConnection, conn QueryAble, dbName string) erro
 	// provider's role must have its privileges or those of pg_signal_backend
 	// (RDS's rds_superuser, for example). pg_signal_backend is looked up by
 	// name as it only exists from PostgreSQL 9.6.
-	terminateSql = fmt.Sprintf(`SELECT pg_terminate_backend(a.%[1]s)
+	return fmt.Sprintf(`SELECT pg_terminate_backend(a.%[1]s)
   FROM pg_stat_activity a
   LEFT JOIN pg_roles r ON r.oid = a.usesysid
  WHERE a.datname = %[2]s
@@ -864,7 +982,12 @@ func terminateBConnections(db *DBConnection, conn QueryAble, dbName string) erro
 		pid,
 		pq.QuoteLiteral(dbName),
 	)
-	if _, err := conn.Exec(terminateSql); err != nil {
+}
+
+// terminateSessions terminates the sessions on the database that the provider
+// user may terminate.
+func terminateSessions(db *DBConnection, conn QueryAble, dbName string) error {
+	if _, err := conn.Exec(terminateSessionsSQL(db, dbName)); err != nil {
 		// A session can change role between the filter and the terminate.
 		// DROP DATABASE terminates or waits for what this misses, or fails
 		// with a clearer error, so carry on.
@@ -875,4 +998,42 @@ func terminateBConnections(db *DBConnection, conn QueryAble, dbName string) erro
 	}
 
 	return nil
+}
+
+// terminateSessionsAs is terminateSessions as a member of owner, granted by
+// withRolesGranted in a transaction on conn. Once the provider user has taken
+// the database over, the sessions of its previous owner (often the
+// application's) can only be terminated as a member of that owner.
+func terminateSessionsAs(db *DBConnection, conn *singleConn, dbName, owner string) error {
+	txn, err := conn.Begin()
+	if err != nil {
+		return fmt.Errorf("could not start transaction: %w", err)
+	}
+	defer deferredRollback(txn)
+
+	sessionUser, err := db.currentUser(txn)
+	if err != nil {
+		return err
+	}
+
+	err = withRolesGranted(db, txn, membershipRoles(sessionUser, owner), func() error {
+		// A failed statement aborts the transaction, and the revoke of the
+		// membership with it: run it behind a savepoint.
+		if _, err := txn.Exec("SAVEPOINT terminate_sessions"); err != nil {
+			return fmt.Errorf("could not create savepoint: %w", err)
+		}
+		_, err := txn.Exec(terminateSessionsSQL(db, dbName))
+		if isPQErrorCode(err, pqerror.InsufficientPrivilege) {
+			// See terminateSessions.
+			_, err = txn.Exec("ROLLBACK TO SAVEPOINT terminate_sessions")
+		}
+		if err != nil {
+			return fmt.Errorf("error terminating database connections: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return commitTxn(txn)
 }
