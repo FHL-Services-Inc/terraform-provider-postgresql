@@ -29,7 +29,7 @@ import (
 // whether each of them exists.
 func TestBuildReadTableRolePrivilegesQuery(t *testing.T) {
 	emptyQuery, emptyArgs := buildReadTableRolePrivilegesQuery(
-		"test_role", "test_schema", ownerRelkinds["table"], schema.NewSet(schema.HashString, nil),
+		"test_role", "test_schema", ownerRelkinds["table"], schema.NewSet(schema.HashString, nil), nil,
 	)
 	if strings.Contains(emptyQuery, "relname = ANY(") {
 		t.Fatalf("empty objects must not push a relname filter, got: %q", emptyQuery)
@@ -42,7 +42,7 @@ func TestBuildReadTableRolePrivilegesQuery(t *testing.T) {
 	}
 
 	objects := schema.NewSet(schema.HashString, []interface{}{"test_table", "test_table2"})
-	query, args := buildReadTableRolePrivilegesQuery("test_role", "test_schema", ownerRelkinds["table"], objects)
+	query, args := buildReadTableRolePrivilegesQuery("test_role", "test_schema", ownerRelkinds["table"], objects, nil)
 	if !strings.Contains(query, "AND c.relname = ANY($4)") {
 		t.Fatalf("explicit objects must push relname = ANY($4), got: %q", query)
 	}
@@ -199,7 +199,7 @@ func TestAccPostgresqlGrantReadTablePrivilegesQuery(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			query, args := buildReadTableRolePrivilegesQuery(
-				tc.role, tc.schema, tc.relkinds, schema.NewSet(schema.HashString, tc.objects),
+				tc.role, tc.schema, tc.relkinds, schema.NewSet(schema.HashString, tc.objects), nil,
 			)
 			rows, err := db.Query(query, args...)
 			if err != nil {
@@ -2328,7 +2328,7 @@ func TestAllObjectsTargetsQueries(t *testing.T) {
 		{"database", true, false, "", 0, ""},
 	} {
 		t.Run(fmt.Sprintf("%s/prokind=%v", tc.objectType, tc.hasProkind), func(t *testing.T) {
-			q, args, keyword, ok := allObjectsTargetsQueries("s", tc.objectType, tc.hasProkind)
+			q, args, keyword, ok := allObjectsTargetsQueries("s", tc.objectType, nil, tc.hasProkind)
 			if ok != tc.ok {
 				t.Fatalf("ok = %v, want %v", ok, tc.ok)
 			}

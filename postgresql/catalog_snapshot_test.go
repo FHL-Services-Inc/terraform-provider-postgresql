@@ -842,6 +842,8 @@ func TestAccCatalogSnapshotEquivalence(t *testing.T) {
 	cases := []grantReadCase{
 		grant("table_all_select", map[string]any{"schema": "test_schema", "object_type": "table", "privileges": []any{"SELECT"}}),
 		grant("table_all_insert", map[string]any{"schema": "test_schema", "object_type": "table", "privileges": []any{"INSERT"}}),
+		grant("table_all_but_t1", map[string]any{"schema": "test_schema", "object_type": "table", "excluded_objects": []any{"t1"}, "privileges": []any{"SELECT"}}),
+		grant("function_all_but_f", map[string]any{"schema": "test_schema", "object_type": "function", "excluded_objects": []any{"f"}, "privileges": []any{"EXECUTE"}}),
 		grant("table_t1", map[string]any{"schema": "test_schema", "object_type": "table", "objects": []any{"t1"}, "privileges": []any{"SELECT", "INSERT"}}),
 		grant("table_t1_t2_drift", map[string]any{"schema": "test_schema", "object_type": "table", "objects": []any{"t1", "t2"}, "privileges": []any{"SELECT", "INSERT"}}),
 		grant("table_t2_grant_option", map[string]any{"schema": "test_schema", "object_type": "table", "objects": []any{"t2"}, "privileges": []any{"SELECT"}, "with_grant_option": true}),

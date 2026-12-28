@@ -28,6 +28,16 @@ resource "postgresql_grant" "readonly_tables" {
   privileges  = ["SELECT"]
 }
 
+# Grant SELECT privileges on all tables of the schema but 2
+resource "postgresql_grant" "readonly_most_tables" {
+  database         = "test_db"
+  role             = "test_role"
+  schema           = "public"
+  object_type      = "table"
+  excluded_objects = ["secrets", "audit_log"]
+  privileges       = ["SELECT"]
+}
+
 # Grant SELECT & INSERT privileges on 2 columns in 1 table
 resource "postgresql_grant" "read_insert_column" {
   database    = "test_db"
@@ -48,6 +58,7 @@ resource "postgresql_grant" "read_insert_column" {
 * `object_type` - (Required) The PostgreSQL object type to grant the privileges on (one of: database, schema, table, sequence, function, procedure, routine, foreign_data_wrapper, foreign_server, column).
 * `privileges` - (Required) The list of privileges to grant. There are different kinds of privileges: SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, CREATE, CONNECT, TEMPORARY, EXECUTE, and USAGE. An empty list could be provided to revoke all privileges for this role. When the objects covered by the grant drift apart, a refresh records a privilege held by only some of them as `"<PRIVILEGE> (on some objects only)"`, so the plan shows it until the next apply aligns every object. On refresh, an object whose privileges were never granted or revoked explicitly is read with its default privileges (`acldefault`): everything for its owner, `EXECUTE` for `public` on functions, `CONNECT` and `TEMPORARY` for `public` on databases.
 * `objects` - (Optional) The objects upon which to grant the privileges. An empty list (the default) means to grant permissions on *all* objects of the specified type, except the members of extensions (see the notes below). You cannot specify this option if the `object_type` is `database` or `schema`. When `object_type` is `column`, only one value is allowed. For `function`, `procedure` and `routine`, an entry can carry an argument type list to select one overload (e.g. `"my_func(integer, text)"`); a bare name refers to the routine of that name (PostgreSQL requires it to be unique when granting). On refresh, each overload covered by the grant is checked: a signature entry checks that overload (any spelling PostgreSQL accepts for the types, e.g. `int4` or `integer`), a bare name every overload of that name, and an empty list every routine of the schema. `function` covers plain, aggregate and window functions, `procedure` only procedures, `routine` both. A listed routine that does not exist is not checked. Argument modes and names are accepted as in `GRANT` (e.g. `"my_func(IN x integer, OUT y text)"`, where `OUT` arguments are not part of the signature).
+* `excluded_objects` - (Optional) The names of objects to leave out of a grant on all objects of a schema (see the notes below). Only for `object_type` `table`, `sequence`, `function`, `procedure` and `routine`, and not together with `objects`. Names are matched exactly; for routines, give the name without an argument list, which excludes every overload.
 * `columns` - (Optional) The columns upon which to grant the privileges. Required when `object_type` is `column`. You cannot specify this option if the `object_type` is not `column`.
 * `with_grant_option` - (Optional) Whether the recipient of these privileges can grant the same privileges to others. Defaults to false.
 
@@ -99,6 +110,23 @@ resource "postgresql_grant" "read_insert_column" {
   view, which `PUBLIC` can read by default. Earlier versions included
   extension members: with a non-superuser provider a grant on all objects of
   a schema holding superuser-owned members failed.
+* **`excluded_objects` are not managed by the grant:** their privileges are
+  neither granted, revoked nor read, so privileges the role already has on
+  them stay, and another `postgresql_grant` can manage them. Adding names to
+  the list replaces the grant, which revokes the role's privileges on the newly
+  excluded objects; until the new grant is created, the role has no access to
+  the other objects either. Removing names updates the grant in place, in one
+  transaction. Keep in mind that:
+    * An excluded name that does not exist only logs a warning (visible with
+      `TF_LOG=WARN`), so an object can be excluded before it is created. Check
+      the spelling: with a typo, the object stays in the grant.
+    * `postgresql_default_privileges` has no exclusions: it still grants
+      privileges on an excluded object created later.
+    * Excluding a partitioned table does not exclude its partitions; list them
+      too.
+    * When you exclude an object and add a grant on it for the same role in
+      the same apply, add a `depends_on` from the new grant to this one.
+      Otherwise the revoke can run after the new grant and undo it.
 * Privileges are read with a single statement per resource, outside of a
   transaction.
 
@@ -168,7 +196,9 @@ does not identify the privilege.
 `privileges` and `with_grant_option` are read from the server. For a grant
 without `objects`, `privileges` is read from the objects of the schema the
 same way as on refresh, so the imported grant only shows no changes if all of
-them have the same privileges.
+them have the same privileges. The ID does not carry `excluded_objects`: the
+import reads every object, and an `excluded_objects` in the configuration
+replaces the grant on the next apply.
 
 ```hcl
 import {

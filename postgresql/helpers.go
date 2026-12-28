@@ -680,12 +680,24 @@ func extensionMember(catalog, oidExpr string) string {
 		"'::regclass AND dep.objid = " + oidExpr + " AND dep.deptype = 'e')"
 }
 
+// notExcluded returns the condition (" AND ...") leaving the objects named in
+// excluded out of a query on all objects of a schema, and args with its bind
+// argument appended. Without excluded names, both are unchanged.
+func notExcluded(nameColumn string, excluded []string, args []any) (string, []any) {
+	if len(excluded) == 0 {
+		return "", args
+	}
+	args = append(args, pq.Array(excluded))
+	return fmt.Sprintf(" AND %s <> ALL($%d)", nameColumn, len(args)), args
+}
+
 // buildObjectsOwnersQuery returns the query listing the distinct owners of the
 // objects of objectType in schemaName. When objects is not empty only those
 // objects are considered; function-like objects may carry an argument
 // signature, which is stripped since owners are matched by name. When it is
-// empty, extension members are left out (see notExtensionMember).
-func buildObjectsOwnersQuery(schemaName, objectType string, objects []string) (string, []any) {
+// empty, extension members (see notExtensionMember) and the objects named in
+// excluded are left out.
+func buildObjectsOwnersQuery(schemaName, objectType string, objects, excluded []string) (string, []any) {
 	var query string
 	var nameColumn, catalog string
 	var kinds []string
@@ -723,21 +735,25 @@ WHERE pg_namespace.nspname = $1 AND pg_proc.prokind = ANY($2)`
 		args = append(args, pq.Array(names))
 	} else {
 		query += " AND " + notExtensionMember(catalog, catalog+".oid")
+		var filter string
+		filter, args = notExcluded(nameColumn, excluded, args)
+		query += filter
 	}
 
 	return query, args
 }
 
 // getObjectsOwners retrieves the owners of the objects of objectType in the
-// specified schema (only the listed objects when objects is not empty).
-func getObjectsOwners(db QueryAble, schemaName, objectType string, objects []string) ([]string, error) {
+// specified schema (only the listed objects when objects is not empty,
+// otherwise all of them but the excluded ones).
+func getObjectsOwners(db QueryAble, schemaName, objectType string, objects, excluded []string) ([]string, error) {
 	if _, ok := ownerRelkinds[objectType]; !ok {
 		if _, ok := ownerProkinds[objectType]; !ok {
 			return nil, fmt.Errorf("cannot look up owners for object type %q", objectType)
 		}
 	}
 
-	query, args := buildObjectsOwnersQuery(schemaName, objectType, objects)
+	query, args := buildObjectsOwnersQuery(schemaName, objectType, objects, excluded)
 	rows, err := db.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("error while looking for owners of %ss in schema '%s': %w", objectType, schemaName, err)

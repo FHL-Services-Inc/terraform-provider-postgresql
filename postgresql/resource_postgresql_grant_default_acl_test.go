@@ -19,12 +19,12 @@ import (
 func TestGrantReadQueriesUseDefaultACL(t *testing.T) {
 	noObjects := schema.NewSet(schema.HashString, nil)
 
-	tableQuery, _ := buildReadTableRolePrivilegesQuery("r", "s", ownerRelkinds["table"], noObjects)
-	sequenceQuery, _ := buildReadTableRolePrivilegesQuery("r", "s", ownerRelkinds["sequence"], noObjects)
+	tableQuery, _ := buildReadTableRolePrivilegesQuery("r", "s", ownerRelkinds["table"], noObjects, nil)
+	sequenceQuery, _ := buildReadTableRolePrivilegesQuery("r", "s", ownerRelkinds["sequence"], noObjects, nil)
 	functionQuery, _ := buildReadFunctionRolePrivilegesQuery(
-		"r", "s", "", schema.NewSet(schema.HashString, []any{"f", "f(integer)"}), true,
+		"r", "s", "", schema.NewSet(schema.HashString, []any{"f", "f(integer)"}), nil, true,
 	)
-	wholeSchemaFunctionQuery, _ := buildReadFunctionRolePrivilegesQuery("r", "s", "", noObjects, true)
+	wholeSchemaFunctionQuery, _ := buildReadFunctionRolePrivilegesQuery("r", "s", "", noObjects, nil, true)
 
 	singleObject := func(objectType string, objects ...any) string {
 		d := schema.TestResourceDataRaw(t, resourcePostgreSQLGrant().Schema, map[string]any{
@@ -75,7 +75,7 @@ func singleRowPrivilegesForTest(t *testing.T, db *sql.DB, query string, args []a
 // relation name → sorted privileges.
 func tablePrivilegesForTest(t *testing.T, db *sql.DB, role string, relkinds []string, objects ...any) map[string][]string {
 	t.Helper()
-	query, args := buildReadTableRolePrivilegesQuery(role, "test_schema", relkinds, schema.NewSet(schema.HashString, objects))
+	query, args := buildReadTableRolePrivilegesQuery(role, "test_schema", relkinds, schema.NewSet(schema.HashString, objects), nil)
 	rows, err := db.Query(query, args...)
 	if err != nil {
 		t.Fatalf("could not run read query: %v", err)

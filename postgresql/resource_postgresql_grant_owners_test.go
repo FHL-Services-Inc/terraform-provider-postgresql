@@ -92,7 +92,7 @@ WHERE pg_namespace.nspname = $1 AND pg_proc.prokind = ANY($2)`
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			query, args := buildObjectsOwnersQuery("test_schema", tc.objectType, tc.objects)
+			query, args := buildObjectsOwnersQuery("test_schema", tc.objectType, tc.objects, nil)
 			if query != tc.wantQuery {
 				t.Errorf("query mismatch\n got: %q\nwant: %q", query, tc.wantQuery)
 			}

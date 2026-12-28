@@ -1,6 +1,7 @@
 package postgresql
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -50,6 +51,7 @@ func resourcePostgreSQLGrant() *schema.Resource {
 		Importer: &schema.ResourceImporter{
 			StateContext: resourcePostgreSQLGrantImport,
 		},
+		CustomizeDiff: resourcePostgreSQLGrantCustomizeDiff,
 
 		Schema: map[string]*schema.Schema{
 			"role": {
@@ -85,6 +87,13 @@ func resourcePostgreSQLGrant() *schema.Resource {
 				Elem:        &schema.Schema{Type: schema.TypeString},
 				Set:         schema.HashString,
 				Description: "The specific objects to grant privileges on for this role (empty means all objects of the requested type)",
+			},
+			"excluded_objects": {
+				Type:        schema.TypeSet,
+				Optional:    true,
+				Elem:        &schema.Schema{Type: schema.TypeString, ValidateFunc: validation.StringIsNotEmpty},
+				Set:         schema.HashString,
+				Description: "The objects to leave out of a grant on all objects of the requested type (their privileges are neither granted, revoked nor read)",
 			},
 			"columns": {
 				Type:        schema.TypeSet,
@@ -145,6 +154,81 @@ func resourcePostgreSQLGrantUpdate(db *DBConnection, d *schema.ResourceData) err
 	return resourcePostgreSQLGrantCreateOrUpdate(db, d, true)
 }
 
+// resourcePostgreSQLGrantCustomizeDiff replaces the grant when objects are
+// added to excluded_objects: the delete revokes the privileges on them using
+// the previous list. An update in place could not do it safely: the SDK stores
+// the planned value of a set even when the update fails, so the previous list
+// would be lost, and as excluded objects are not read, no later plan would show
+// the privileges left on them. Removing exclusions needs no replacement: the
+// objects are read again, so a failed update shows as drift.
+func resourcePostgreSQLGrantCustomizeDiff(_ context.Context, d *schema.ResourceDiff, _ any) error {
+	if d.Id() == "" || !d.HasChange("excluded_objects") {
+		return nil
+	}
+	before, after := d.GetChange("excluded_objects")
+	if d.NewValueKnown("excluded_objects") && after.(*schema.Set).Difference(before.(*schema.Set)).Len() == 0 {
+		return nil
+	}
+	return d.ForceNew("excluded_objects")
+}
+
+// excludedObjects returns the excluded_objects of a grant.
+func excludedObjects(d *schema.ResourceData) []string {
+	var names []string
+	for _, o := range d.Get("excluded_objects").(*schema.Set).List() {
+		names = append(names, o.(string))
+	}
+	return names
+}
+
+// missingExcludedObjects returns the excluded names that match no object of
+// the schema (of any routine kind, for routines).
+func missingExcludedObjects(txn QueryAble, schemaName, objectType string, excluded []string) ([]string, error) {
+	args := []any{pq.Array(excluded), schemaName}
+	match := `pg_catalog.pg_proc o JOIN pg_catalog.pg_namespace n ON n.oid = o.pronamespace WHERE n.nspname = $2 AND o.proname = e.name`
+	if relkinds, ok := ownerRelkinds[objectType]; ok {
+		match = `pg_catalog.pg_class o JOIN pg_catalog.pg_namespace n ON n.oid = o.relnamespace WHERE n.nspname = $2 AND o.relname = e.name AND o.relkind = ANY($3)`
+		args = append(args, pq.Array(relkinds))
+	}
+
+	var missing []string
+	if err := txn.QueryRow(
+		`SELECT COALESCE(array_agg(e.name ORDER BY e.name), '{}') FROM unnest($1::text[]) AS e(name) WHERE NOT EXISTS (SELECT 1 FROM `+match+`)`,
+		args...,
+	).Scan(pq.Array(&missing)); err != nil {
+		return nil, fmt.Errorf("could not look up the excluded objects of schema %s: %w", schemaName, err)
+	}
+	return missing, nil
+}
+
+// validateExcludedObjects checks that excluded_objects is only set on a grant
+// on all objects of a type in a schema, with names it can match: an entry that
+// matches nothing would silently leave the object in the grant.
+func validateExcludedObjects(d *schema.ResourceData) error {
+	excluded := excludedObjects(d)
+	if len(excluded) == 0 {
+		return nil
+	}
+	objectType := d.Get("object_type").(string)
+	switch objectType {
+	case "table", "sequence", "function", "procedure", "routine":
+	default:
+		return fmt.Errorf("cannot specify `excluded_objects` when `object_type` is `%s`", objectType)
+	}
+	if d.Get("objects").(*schema.Set).Len() > 0 {
+		return fmt.Errorf("cannot specify both `objects` and `excluded_objects`")
+	}
+	if objectType == "table" || objectType == "sequence" {
+		return nil
+	}
+	for _, name := range excluded {
+		if isFunctionSignature(name) {
+			return fmt.Errorf("`excluded_objects` takes routine names without an argument list (every overload is excluded), got %q", name)
+		}
+	}
+	return nil
+}
+
 func resourcePostgreSQLGrantCreateOrUpdate(db *DBConnection, d *schema.ResourceData, usePrevious bool) error {
 	if err := validateFeatureSupport(db, d); err != nil {
 		return fmt.Errorf("feature is not supported: %v", err)
@@ -173,6 +257,9 @@ func resourcePostgreSQLGrantCreateOrUpdate(db *DBConnection, d *schema.ResourceD
 	if d.Get("objects").(*schema.Set).Len() != 1 && (objectType == "foreign_data_wrapper" || objectType == "foreign_server") {
 		return fmt.Errorf("one element must be specified in `objects` when `object_type` is `foreign_data_wrapper` or `foreign_server`")
 	}
+	if err := validateExcludedObjects(d); err != nil {
+		return err
+	}
 	if err := validatePrivileges(db, d); err != nil {
 		return err
 	}
@@ -185,6 +272,16 @@ func resourcePostgreSQLGrantCreateOrUpdate(db *DBConnection, d *schema.ResourceD
 
 	if err := lockGrantTargets(txn, d); err != nil {
 		return err
+	}
+
+	if excluded := excludedObjects(d); len(excluded) > 0 {
+		missing, err := missingExcludedObjects(txn, d.Get("schema").(string), objectType, excluded)
+		if err != nil {
+			return err
+		}
+		if len(missing) > 0 {
+			log.Printf("[WARN] excluded_objects %q match no %s of schema %s", missing, objectType, d.Get("schema"))
+		}
 	}
 
 	owners, err := getRolesToGrant(txn, d)
@@ -576,7 +673,8 @@ func readColumnRolePrivileges(db *DBConnection, d *schema.ResourceData) error {
 // relations this avoids transferring rows that are immediately dropped. An
 // empty objects set means "all objects in the schema", so the predicate is only
 // added when objects are listed — the empty case returns the query without it
-// and a three-argument bind list.
+// and a three-argument bind list, plus a fourth one leaving out the excluded
+// names, if any.
 //
 // The ACL is exploded per selected relation through LEFT JOIN LATERAL rather
 // than in a subquery over the whole pg_class joined back by name: with the
@@ -589,7 +687,7 @@ func readColumnRolePrivileges(db *DBConnection, d *schema.ResourceData) error {
 // relkinds is the set of pg_class.relkind values the object type covers
 // (ownerRelkinds): ON TABLE also applies to views, materialized views,
 // partitioned and foreign tables, so all of them must be read back.
-func buildReadTableRolePrivilegesQuery(role, schemaName string, relkinds []string, objects *schema.Set) (string, []interface{}) {
+func buildReadTableRolePrivilegesQuery(role, schemaName string, relkinds []string, objects *schema.Set, excluded []string) (string, []interface{}) {
 	query := grantReadRoleCTE + grantReadSchemaCTE + `
 SELECT r.oid IS NOT NULL, EXISTS (SELECT 1 FROM n), o.relname, o.privileges
 FROM r
@@ -612,6 +710,9 @@ LEFT JOIN LATERAL (
 		args = append(args, pq.Array(objectNames))
 	} else {
 		query += " AND " + notExtensionMember("pg_class", "c.oid")
+		var filter string
+		filter, args = notExcluded("c.relname", excluded, args)
+		query += filter
 	}
 	query += `
     GROUP BY c.relname
@@ -773,7 +874,7 @@ func hasFunctionSignature(objects *schema.Set) bool {
 // every overload a grant covers.
 //
 // With an empty objects set every routine of the schema is returned (GRANT ON
-// ALL ... IN SCHEMA). Otherwise:
+// ALL ... IN SCHEMA) but those named in excluded. Otherwise:
 //   - bare entries ("f") select every overload of that name in the schema
 //     ("proname = ANY($3)", served by the pg_proc name index);
 //   - entries with an argument list ("f(integer)") are resolved with
@@ -788,7 +889,7 @@ func hasFunctionSignature(objects *schema.Set) bool {
 // It is still one statement: the signature entries and their rendering are
 // bound as two parallel text arrays.
 func buildReadFunctionRolePrivilegesQuery(
-	role, schemaName, prokindFilter string, objects *schema.Set, resolveSignatures bool,
+	role, schemaName, prokindFilter string, objects *schema.Set, excluded []string, resolveSignatures bool,
 ) (string, []any) {
 	args := []any{role, schemaName}
 
@@ -807,10 +908,12 @@ func buildReadFunctionRolePrivilegesQuery(
 
 	var routines string
 	if objects.Len() == 0 {
+		var filter string
+		filter, args = notExcluded("p.proname", excluded, args)
 		routines = `
         SELECT p.proname AS name, p.oid, p.proacl, p.proowner
         FROM pg_proc p
-        JOIN n ON n.oid = p.pronamespace` + where(prokindFilter, notExtensionMember("pg_proc", "p.oid"))
+        JOIN n ON n.oid = p.pronamespace` + where(prokindFilter, notExtensionMember("pg_proc", "p.oid")) + filter
 	} else {
 		bare := []string{}
 		var sigEntries, signatures []string
@@ -912,6 +1015,7 @@ func readRolePrivileges(db *DBConnection, d *schema.ResourceData) error {
 	role := d.Get("role").(string)
 	objectType := d.Get("object_type").(string)
 	objects := d.Get("objects").(*schema.Set)
+	excluded := excludedObjects(d)
 
 	var query string
 	var args []any
@@ -929,12 +1033,12 @@ func readRolePrivileges(db *DBConnection, d *schema.ResourceData) error {
 		isFunction = true
 		prokindFilter = functionProkindFilter(objectType, db.featureSupported(featureProcedure))
 		query, args = buildReadFunctionRolePrivilegesQuery(
-			role, d.Get("schema").(string), prokindFilter, objects, true,
+			role, d.Get("schema").(string), prokindFilter, objects, excluded, true,
 		)
 
 	default:
 		query, args = buildReadTableRolePrivilegesQuery(
-			role, d.Get("schema").(string), ownerRelkinds[objectType], objects,
+			role, d.Get("schema").(string), ownerRelkinds[objectType], objects, excluded,
 		)
 	}
 
@@ -953,7 +1057,7 @@ func readRolePrivileges(db *DBConnection, d *schema.ResourceData) error {
 			objects.List(), err,
 		)
 		query, args = buildReadFunctionRolePrivilegesQuery(
-			role, d.Get("schema").(string), prokindFilter, objects, false,
+			role, d.Get("schema").(string), prokindFilter, objects, excluded, false,
 		)
 		rows, gone, err = fetchGrantReadRows(db, d, query, args)
 	}
@@ -1088,6 +1192,7 @@ func readRolePrivilegesFromSnapshot(snap *catalogSnapshot, db *DBConnection, d *
 	objectType := d.Get("object_type").(string)
 	schemaName := d.Get("schema").(string)
 	objects := d.Get("objects").(*schema.Set)
+	excluded := excludedObjects(d)
 	grantee, roleExists := snap.granteeOf(d.Get("role").(string))
 
 	// drift is the privilege set to write to state, nil when every object
@@ -1159,7 +1264,7 @@ func readRolePrivilegesFromSnapshot(snap *catalogSnapshot, db *DBConnection, d *
 			if objects.Len() > 0 && !objects.Contains(object.name) {
 				continue
 			}
-			if objects.Len() == 0 && object.extensionMember {
+			if objects.Len() == 0 && (object.extensionMember || slices.Contains(excluded, object.name)) {
 				continue
 			}
 			granted, err := privilegesOf(object.acl, grantee)
@@ -1376,13 +1481,13 @@ func grantRolePrivileges(db *DBConnection, txn *sql.Tx, d *schema.ResourceData) 
 	}
 
 	query := createGrantQuery(d, privileges)
-	keyword, targets, explicit, err := allObjectsTargets(txn, d.Get, db.featureSupported(featureProcedure))
+	keyword, targets, explicit, err := allObjectsTargets(txn, d.Get, excludedObjects(d), db.featureSupported(featureProcedure))
 	if err != nil {
 		return err
 	}
 	if explicit {
 		if len(targets) == 0 {
-			log.Printf("[DEBUG] schema %s holds only extension members of type %s, nothing to grant", d.Get("schema"), d.Get("object_type"))
+			log.Printf("[DEBUG] schema %s holds only extension members and excluded objects of type %s, nothing to grant", d.Get("schema"), d.Get("object_type"))
 			return nil
 		}
 		query = fmt.Sprintf("GRANT %s ON %s %s TO %s", strings.Join(privileges, ","), keyword, strings.Join(targets, ", "), pq.QuoteIdentifier(d.Get("role").(string)))
@@ -1433,13 +1538,16 @@ func revokeRolePrivileges(db *DBConnection, txn *sql.Tx, d *schema.ResourceData,
 	}
 
 	query := createRevokeQuery(getter)
-	keyword, targets, explicit, err := allObjectsTargets(txn, getter, db.featureSupported(featureProcedure))
+	// Even in an update, the new excluded_objects: it can only have lost names
+	// (see resourcePostgreSQLGrantCustomizeDiff), and the objects no longer
+	// excluded may already have other privileges to revoke.
+	keyword, targets, explicit, err := allObjectsTargets(txn, getter, excludedObjects(d), db.featureSupported(featureProcedure))
 	if err != nil {
 		return err
 	}
 	if explicit {
 		if len(targets) == 0 {
-			log.Printf("[DEBUG] schema %s holds only extension members of type %s, nothing to revoke", getter("schema"), getter("object_type"))
+			log.Printf("[DEBUG] schema %s holds only extension members and excluded objects of type %s, nothing to revoke", getter("schema"), getter("object_type"))
 			return nil
 		}
 		query = fmt.Sprintf("REVOKE ALL PRIVILEGES ON %s %s FROM %s", keyword, strings.Join(targets, ", "), pq.QuoteIdentifier(getter("role").(string)))
@@ -1491,30 +1599,33 @@ WHERE n.nspname = $1 AND c.relkind = ANY($2) AND c.relname = ANY($3)`,
 }
 
 // allObjectsTargets handles the GRANT and REVOKE of a grant on all objects of
-// a type in a schema (empty objects) when the schema holds extension members
-// of that type. ON ALL ... IN SCHEMA would include them, and PostgreSQL fails
-// the whole statement on an object the provider holds no privilege on at all
-// (pg_stat_statements_reset, for example, is revoked from PUBLIC). So the
-// statement lists the other objects instead: explicit is true, keyword is the
-// object keyword to use and targets the qualified names (with the argument
-// list for routines), possibly none. explicit is false for listed objects,
-// for other object types and for a schema without extension members, which
-// keep the ON ALL ... IN SCHEMA statement.
-func allObjectsTargets(txn QueryAble, getter ResourceSchemeGetter, hasProkind bool) (keyword string, targets []string, explicit bool, err error) {
+// a type in a schema (empty objects) when objects are excluded, or when the
+// schema holds extension members of that type. ON ALL ... IN SCHEMA would
+// include them, and PostgreSQL fails the whole statement on an object the
+// provider holds no privilege on at all (pg_stat_statements_reset, for
+// example, is revoked from PUBLIC). So the statement lists the other objects
+// instead: explicit is true, keyword is the object keyword to use and targets
+// the qualified names (with the argument list for routines), possibly none.
+// explicit is false for listed objects, for other object types and for a
+// schema without extension members when nothing is excluded, which keep the
+// ON ALL ... IN SCHEMA statement.
+func allObjectsTargets(txn QueryAble, getter ResourceSchemeGetter, excluded []string, hasProkind bool) (keyword string, targets []string, explicit bool, err error) {
 	if getter("objects").(*schema.Set).Len() > 0 {
 		return "", nil, false, nil
 	}
-	query, args, keyword, ok := allObjectsTargetsQueries(getter("schema").(string), getter("object_type").(string), hasProkind)
+	query, args, keyword, ok := allObjectsTargetsQueries(getter("schema").(string), getter("object_type").(string), excluded, hasProkind)
 	if !ok {
 		return "", nil, false, nil
 	}
 
-	var hasMembers bool
-	if err := txn.QueryRow(query.exists, args...).Scan(&hasMembers); err != nil {
-		return "", nil, false, fmt.Errorf("could not look for extension members in schema %s: %w", getter("schema"), err)
-	}
-	if !hasMembers {
-		return "", nil, false, nil
+	if len(excluded) == 0 {
+		var hasMembers bool
+		if err := txn.QueryRow(query.exists, args...).Scan(&hasMembers); err != nil {
+			return "", nil, false, fmt.Errorf("could not look for extension members in schema %s: %w", getter("schema"), err)
+		}
+		if !hasMembers {
+			return "", nil, false, nil
+		}
 	}
 
 	rows, err := txn.Query(query.list, args...)
@@ -1537,21 +1648,25 @@ func allObjectsTargets(txn QueryAble, getter ResourceSchemeGetter, hasProkind bo
 
 // allObjectsQueries are the two statements of allObjectsTargets: exists tells
 // whether the schema holds extension members of the object type, list returns
-// the other objects of that type as qualified names.
+// the other objects of that type as qualified names. With excluded objects
+// exists is empty: list is needed anyway, and args carries their names.
 type allObjectsQueries struct {
 	exists, list string
 }
 
-func allObjectsTargetsQueries(schemaName, objectType string, hasProkind bool) (q allObjectsQueries, args []any, keyword string, ok bool) {
+func allObjectsTargetsQueries(schemaName, objectType string, excluded []string, hasProkind bool) (q allObjectsQueries, args []any, keyword string, ok bool) {
 	if relkinds, found := ownerRelkinds[objectType]; found && objectType != "column" {
 		from := `
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = $1 AND c.relkind = ANY($2)`
-		q.exists = `SELECT EXISTS (SELECT 1` + from + ` AND ` + extensionMember("pg_class", "c.oid") + `)`
+		filter, args := notExcluded("c.relname", excluded, []any{schemaName, pq.Array(relkinds)})
+		if len(excluded) == 0 {
+			q.exists = `SELECT EXISTS (SELECT 1` + from + ` AND ` + extensionMember("pg_class", "c.oid") + `)`
+		}
 		q.list = `SELECT pg_catalog.quote_ident(n.nspname) || '.' || pg_catalog.quote_ident(c.relname)` + from +
-			` AND ` + notExtensionMember("pg_class", "c.oid") + ` ORDER BY c.relname`
-		return q, []any{schemaName, pq.Array(relkinds)}, strings.ToUpper(objectType), true
+			` AND ` + notExtensionMember("pg_class", "c.oid") + filter + ` ORDER BY c.relname`
+		return q, args, strings.ToUpper(objectType), true
 	}
 	prokinds, found := ownerProkinds[objectType]
 	if !found {
@@ -1570,9 +1685,12 @@ WHERE n.nspname = $1`
 		args = append(args, pq.Array(prokinds))
 		keyword = "ROUTINE"
 	}
-	q.exists = `SELECT EXISTS (SELECT 1` + from + ` AND ` + extensionMember("pg_proc", "p.oid") + `)`
+	filter, args := notExcluded("p.proname", excluded, args)
+	if len(excluded) == 0 {
+		q.exists = `SELECT EXISTS (SELECT 1` + from + ` AND ` + extensionMember("pg_proc", "p.oid") + `)`
+	}
 	q.list = `SELECT pg_catalog.quote_ident(n.nspname) || '.' || pg_catalog.quote_ident(p.proname) || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')'` + from +
-		` AND ` + notExtensionMember("pg_proc", "p.oid") + ` ORDER BY p.proname, p.oid`
+		` AND ` + notExtensionMember("pg_proc", "p.oid") + filter + ` ORDER BY p.proname, p.oid`
 	return q, args, keyword, true
 }
 
@@ -1599,8 +1717,8 @@ func generateGrantID(d *schema.ResourceData) string {
 func getRolesToGrant(txn *sql.Tx, d *schema.ResourceData) ([]string, error) {
 	// If user we use for Terraform is not a superuser (e.g.: in RDS)
 	// we need to grant owner of the schema and owners of the granted objects
-	// (all objects of that type in the schema when objects is empty)
-	// in order to change theirs permissions.
+	// (all objects of that type in the schema when objects is empty, except
+	// the excluded ones) in order to change theirs permissions.
 	owners := []string{}
 	objectType := d.Get("object_type")
 
@@ -1627,7 +1745,7 @@ func getRolesToGrant(txn *sql.Tx, d *schema.ResourceData) ([]string, error) {
 		}
 
 		var err error
-		owners, err = getObjectsOwners(txn, schemaName, objectType.(string), objects)
+		owners, err = getObjectsOwners(txn, schemaName, objectType.(string), objects, excludedObjects(d))
 		if err != nil {
 			return nil, err
 		}
