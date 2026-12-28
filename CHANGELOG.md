@@ -11,6 +11,13 @@ Releases up to v1.27.0 were made upstream; see the
 
 ## [Unreleased]
 
+### Added
+
+- **Grant**: `excluded_objects` leaves objects out of a `postgresql_grant` on
+  all tables, sequences or routines of a schema. Their privileges are neither
+  granted, revoked nor read, so another grant can manage them. Adding names to
+  the list replaces the grant, removing names updates it in place (#250).
+
 ## [1.30.0] - 2026-12-03
 
 ### Added

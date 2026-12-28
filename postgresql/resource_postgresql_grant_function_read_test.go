@@ -132,7 +132,7 @@ func TestBuildReadFunctionRolePrivilegesQuery(t *testing.T) {
 
 	t.Run("whole schema", func(t *testing.T) {
 		query, args := buildReadFunctionRolePrivilegesQuery(
-			"test_role", "test_schema", "p.prokind <> 'p'", schema.NewSet(schema.HashString, nil), true,
+			"test_role", "test_schema", "p.prokind <> 'p'", schema.NewSet(schema.HashString, nil), nil, true,
 		)
 		checkCommon(t, query)
 		if len(args) != 2 {
@@ -156,7 +156,7 @@ func TestBuildReadFunctionRolePrivilegesQuery(t *testing.T) {
 
 	t.Run("no prokind filter", func(t *testing.T) {
 		query, _ := buildReadFunctionRolePrivilegesQuery(
-			"test_role", "test_schema", "", schema.NewSet(schema.HashString, []any{"f", "f(integer)"}), true,
+			"test_role", "test_schema", "", schema.NewSet(schema.HashString, []any{"f", "f(integer)"}), nil, true,
 		)
 		checkCommon(t, query)
 		if strings.Contains(query, "prokind") {
@@ -169,7 +169,7 @@ func TestBuildReadFunctionRolePrivilegesQuery(t *testing.T) {
 
 	t.Run("listed objects", func(t *testing.T) {
 		query, args := buildReadFunctionRolePrivilegesQuery(
-			"test_role", "test schema", "p.prokind = 'p'", objects, true,
+			"test_role", "test schema", "p.prokind = 'p'", objects, nil, true,
 		)
 		checkCommon(t, query)
 		for _, want := range []string{
@@ -221,7 +221,7 @@ func TestBuildReadFunctionRolePrivilegesQuery(t *testing.T) {
 	t.Run("signatures skipped", func(t *testing.T) {
 		query, args := buildReadFunctionRolePrivilegesQuery(
 			"test_role", "test_schema", "p.prokind <> 'p'",
-			schema.NewSet(schema.HashString, []any{"f(integer)", "g(text)"}), false,
+			schema.NewSet(schema.HashString, []any{"f(integer)", "g(text)"}), nil, false,
 		)
 		checkCommon(t, query)
 		if strings.Contains(query, "to_regprocedure") {
@@ -249,7 +249,7 @@ func readFunctionPrivilegesForTest(
 
 	objectSet := schema.NewSet(schema.HashString, objects)
 	query, args := buildReadFunctionRolePrivilegesQuery(
-		role, schemaName, functionProkindFilter(objectType, true), objectSet, true,
+		role, schemaName, functionProkindFilter(objectType, true), objectSet, nil, true,
 	)
 	rows, err := db.Query(query, args...)
 	if err != nil {
